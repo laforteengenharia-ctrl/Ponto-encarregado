@@ -1,0 +1,708 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Registro de Ponto — Encarregado</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#2563eb">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Ponto LA FORTE">
+<style>
+:root{--brand:#2563eb;--ink:#172033;--muted:#64748b;--bg:#f5f7fb;--paper:#fff;--line:#e2e8f0;--good:#15803d;--bad:#dc2626;--radius:14px}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 -apple-system,Segoe UI,Arial,sans-serif;-webkit-tap-highlight-color:transparent}
+.app{max-width:480px;margin:auto;padding:16px;padding-bottom:40px}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:18px;margin-bottom:14px}
+h1{font-size:19px;margin:0 0 4px}
+h2{font-size:16px;margin:0 0 12px}
+p.muted{color:var(--muted);margin:4px 0 0;font-size:13px}
+label{display:block;font-size:13px;font-weight:700;color:#475569;margin:0 0 5px}
+input,select,button{font:inherit;width:100%;border:1px solid #cbd5e1;border-radius:10px;padding:12px;background:#fff;color:var(--ink)}
+input:focus,select:focus{outline:3px solid #bfdbfe;border-color:var(--brand)}
+.field{margin-bottom:14px}
+button.primary{background:var(--brand);color:#fff;border:0;font-weight:800;padding:14px;font-size:16px}
+button.secondary{background:#eef2f7;color:#334155;border:0;font-weight:700}
+button:disabled{opacity:.5}
+.actions{display:flex;gap:8px;margin-top:10px}
+.actions button{flex:1}
+.checklist{max-height:280px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:6px}
+.check{display:flex;align-items:center;gap:10px;padding:10px;border-bottom:1px solid #f1f5f9}
+.check:last-child{border-bottom:0}
+.check input{width:20px;height:20px;flex:none}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.top .who{font-weight:800}
+.top button{width:auto;padding:8px 12px;font-size:13px}
+.tabs{display:flex;gap:5px;background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:5px;margin-bottom:14px}
+.tabs .tab-btn{border:0;background:transparent;padding:9px 6px;color:var(--muted);font-weight:700;border-radius:8px;cursor:pointer;font-size:13px}
+.tabs .tab-btn.active{background:#e8f0ff;color:#1d4ed8}
+.pending-item{display:flex;justify-content:space-between;align-items:center;padding:12px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px}
+.pending-item button{width:auto;padding:8px 14px;font-size:13px}
+.summary-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.summary-grid div{background:#f8fafc;border-radius:8px;padding:10px;font-size:13px}
+.summary-grid strong{display:block;font-size:16px;margin-top:2px}
+.hidden{display:none!important}
+.note{padding:10px 12px;border-radius:8px;background:#eff6ff;color:#1e40af;font-size:13px;margin-top:10px}
+.note.warn{background:#fffbeb;color:#92400e}
+.note.err{background:#fef2f2;color:#b91c1c}
+.note.ok{background:#f0fdf4;color:#15803d}
+#preview{width:100%;border-radius:10px;margin-top:10px;display:none;border:1px solid var(--line)}
+.spinner{display:inline-block;width:16px;height:16px;border:2px solid #fff;border-top-color:transparent;border-radius:50%;animation:spin .7s linear infinite;vertical-align:-3px;margin-right:6px}
+.conn-bar{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:10px;font-size:12px;font-weight:700;margin-bottom:10px}
+.conn-bar.online{background:#f0fdf4;color:#15803d}
+.conn-bar.offline{background:#fef2f2;color:#b91c1c}
+.conn-dot{width:8px;height:8px;border-radius:50%;background:currentColor}
+.outbox-badge{background:#f59e0b;color:#fff;border-radius:999px;padding:1px 8px;font-size:11px;margin-left:6px}
+@keyframes spin{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<main class="app">
+<div class="conn-bar online" id="conn-bar"><span class="conn-dot"></span><span id="conn-text">Verificando conexão...</span><span class="hidden outbox-badge" id="outbox-badge"></span></div>
+
+<section id="view-login">
+  <div class="card">
+    <h1>LA FORTE — Registro de Ponto</h1>
+    <p class="muted">Entre com seu nome e PIN cadastrados pelo administrador.</p>
+    <div class="field" style="margin-top:16px"><label>Nome</label><input id="login-nome" autocomplete="username"></div>
+    <div class="field"><label>PIN</label><input id="login-pin" type="password" inputmode="numeric" autocomplete="current-password"></div>
+    <button class="primary" id="btn-login">Entrar</button>
+    <div id="login-msg"></div>
+  </div>
+</section>
+
+<section id="view-main" class="hidden">
+  <div class="top">
+    <div class="who">Olá, <span id="who-name"></span></div>
+    <button class="secondary" id="btn-logout">Sair</button>
+  </div>
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="registro">Registrar ponto</button>
+    <button class="tab-btn" data-tab="assinaturas">Assinaturas pendentes</button>
+  </div>
+
+  <div id="tab-registro">
+  <div class="card">
+    <h2>Novo registro</h2>
+    <div class="field"><label>Obra / canteiro</label><select id="obra"></select></div>
+    <div class="field"><label>Tipo</label>
+      <select id="tipo">
+        <option>Entrada</option>
+        <option>Saída para almoço</option>
+        <option>Volta do almoço</option>
+        <option>Saída</option>
+        <option>Falta</option>
+        <option>Atestado</option>
+        <option>Declaração</option>
+        <option>Férias</option>
+      </select>
+    </div>
+    <div class="field" id="horario-field"><label>Horário</label><input id="horario" type="time"></div>
+    <div id="geo-status" class="note">Obtendo localização...</div>
+  </div>
+
+  <div class="card" id="photo-card">
+    <h2>Foto da equipe</h2>
+    <p class="muted">A foto recebe data, hora, obra e localização automaticamente.</p>
+    <input id="photo-input" type="file" accept="image/*" capture="environment" style="margin-top:10px">
+    <canvas id="canvas" style="display:none"></canvas>
+    <img id="preview">
+  </div>
+
+  <div class="card">
+    <h2>Funcionários presentes</h2>
+    <div class="actions" style="margin-top:0;margin-bottom:10px"><button class="secondary" id="btn-check-all">Marcar todos</button><button class="secondary" id="btn-check-none">Limpar</button></div>
+    <div class="checklist" id="employee-checks"></div>
+  </div>
+
+  <button class="primary" id="btn-submit">Enviar registro</button>
+  <div id="submit-msg"></div>
+  </div>
+
+  <div id="tab-assinaturas" class="hidden">
+    <div class="card">
+      <h2>Quem falta assinar</h2>
+      <p class="muted">Entregue o celular para o funcionário conferir e assinar o ponto do mês fechado.</p>
+      <div id="pending-list" style="margin-top:10px"></div>
+    </div>
+  </div>
+
+  <div id="view-sign" class="hidden">
+    <div class="card">
+      <button class="secondary" id="btn-back-sign" style="width:auto;padding:8px 14px;margin-bottom:12px">← Voltar</button>
+      <h2 id="sign-title"></h2>
+      <div id="sign-summary"></div>
+      <p class="note" style="margin-top:12px">Confira os números acima. Ao assinar, você confirma que os registros do mês estão corretos.</p>
+    </div>
+    <div class="card">
+      <h2>Assinatura</h2>
+      <p class="muted">Assine com o dedo no quadro abaixo.</p>
+      <canvas id="sig-pad" style="border:1px solid var(--line);border-radius:10px;width:100%;height:160px;touch-action:none;background:#fff"></canvas>
+      <div class="actions"><button class="secondary" id="btn-clear-sig">Limpar assinatura</button></div>
+    </div>
+    <div class="card">
+      <h2>Selfie de confirmação</h2>
+      <p class="muted">Tire uma selfie sua agora — ela recebe data, hora e localização automaticamente, junto com a assinatura.</p>
+      <input id="selfie-input" type="file" accept="image/*" capture="user" style="margin-top:10px">
+      <canvas id="selfie-canvas" style="display:none"></canvas>
+      <img id="selfie-preview">
+    </div>
+    <button class="primary" id="btn-submit-sign">Confirmar assinatura</button>
+    <div id="sign-msg"></div>
+  </div>
+</section>
+</section>
+
+</main>
+<script>
+// ===================================================================
+// CONFIGURAÇÃO — troque pela URL do seu Web App antes de publicar
+// (Apps Script → Implantar → Gerenciar implantações → copiar a URL /exec)
+// ===================================================================
+const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzcsCiptF_RCcqg1inVn9KfByey0TpXfWJTHfURpUs7hLg7Zk5y88gzxae19CCwPMKx/exec';
+
+const K_SESSION = 'ponto_encarregado_session_v1';
+const K_MASTERDATA = 'ponto_encarregado_masterdata_v1';
+const DB_NAME = 'ponto_encarregado_db';
+const DB_VERSION = 1;
+const STORE_OUTBOX = 'outbox';
+
+function $(id){return document.getElementById(id)}
+function pad(n){return String(n).padStart(2,'0')}
+function nowTime(){let d=new Date();return pad(d.getHours())+':'+pad(d.getMinutes())}
+function todayISO(){let d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function fmtH(m){
+  if(m === null || typeof m === 'undefined') return '00:00';
+  let s = m >= 0 ? '+' : '-'; let a = Math.abs(Math.round(m));
+  return s + String(Math.floor(a/60)).padStart(2,'0') + ':' + String(a%60).padStart(2,'0');
+}
+
+let EMPLOYEES = [];
+let WORKS = [];
+let session = null;
+let geo = null;
+let watermarkedBase64 = null;
+
+// ===================================================================
+// Banco local (IndexedDB) — fila de envios pendentes quando offline
+// ===================================================================
+function openDB(){
+  return new Promise((resolve, reject) => {
+    let req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = () => {
+      let db = req.result;
+      if(!db.objectStoreNames.contains(STORE_OUTBOX)){
+        db.createObjectStore(STORE_OUTBOX, {keyPath: 'id', autoIncrement: true});
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+async function addToOutbox(item){
+  let db = await openDB();
+  return new Promise((resolve, reject) => {
+    let tx = db.transaction(STORE_OUTBOX, 'readwrite');
+    tx.objectStore(STORE_OUTBOX).add(item);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+async function getOutbox(){
+  let db = await openDB();
+  return new Promise((resolve, reject) => {
+    let tx = db.transaction(STORE_OUTBOX, 'readonly');
+    let req = tx.objectStore(STORE_OUTBOX).getAll();
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+async function removeFromOutbox(id){
+  let db = await openDB();
+  return new Promise((resolve, reject) => {
+    let tx = db.transaction(STORE_OUTBOX, 'readwrite');
+    tx.objectStore(STORE_OUTBOX).delete(id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+async function updateOutboxBadge(){
+  try{
+    let items = await getOutbox();
+    let badge = $('outbox-badge');
+    if(items.length){
+      badge.textContent = items.length + ' pendente(s) de envio';
+      badge.classList.remove('hidden');
+    }else{
+      badge.classList.add('hidden');
+    }
+  }catch(e){}
+}
+
+// ===================================================================
+// Comunicação com o servidor (Apps Script)
+// ===================================================================
+async function postToServer(action, payload){
+  let body = Object.assign({action}, payload || {});
+  let res = await fetch(APPS_SCRIPT_URL, {
+    method: 'POST',
+    headers: {'Content-Type': 'text/plain;charset=utf-8'},
+    body: JSON.stringify(body)
+  });
+  return await res.json();
+}
+
+function updateConnStatus(){
+  let bar = $('conn-bar'), text = $('conn-text');
+  if(navigator.onLine){
+    bar.className = 'conn-bar online';
+    text.textContent = 'Online';
+  }else{
+    bar.className = 'conn-bar offline';
+    text.textContent = 'Sem conexão — os registros ficam salvos e são enviados sozinhos quando a internet voltar';
+  }
+}
+window.addEventListener('online', () => { updateConnStatus(); trySync(); });
+window.addEventListener('offline', updateConnStatus);
+
+// ===================================================================
+// Dados mestres (funcionários e obras) — busca online, usa cache offline
+// ===================================================================
+async function loadMasterData(){
+  try{
+    let res = await fetch(APPS_SCRIPT_URL + '?action=masterData');
+    let json = await res.json();
+    if(json.success){
+      EMPLOYEES = json.employees || [];
+      WORKS = json.works || [];
+      localStorage.setItem(K_MASTERDATA, JSON.stringify({employees: EMPLOYEES, works: WORKS, updatedAt: new Date().toISOString()}));
+      return true;
+    }
+  }catch(e){ /* offline ou erro — cai no cache abaixo */ }
+  try{
+    let cached = JSON.parse(localStorage.getItem(K_MASTERDATA) || 'null');
+    if(cached){
+      EMPLOYEES = cached.employees || [];
+      WORKS = cached.works || [];
+      return true;
+    }
+  }catch(e){}
+  return false;
+}
+
+// ===================================================================
+// Sessão / login
+// ===================================================================
+function loadSession(){
+  try{ session = JSON.parse(localStorage.getItem(K_SESSION)||'null'); }catch(e){ session = null; }
+  if(session && session.nome){
+    $('view-login').classList.add('hidden');
+    $('view-main').classList.remove('hidden');
+    $('who-name').textContent = session.nome;
+    initMain();
+  }
+}
+
+$('btn-login').onclick = async () => {
+  let nome = $('login-nome').value.trim();
+  let pin = $('login-pin').value.trim();
+  if(!nome || !pin){ $('login-msg').innerHTML = '<div class="note err">Informe nome e PIN.</div>'; return; }
+  if(!navigator.onLine){ $('login-msg').innerHTML = '<div class="note err">Sem conexão — é preciso estar online para entrar pela primeira vez neste aparelho.</div>'; return; }
+  $('btn-login').disabled = true;
+  $('login-msg').innerHTML = '<div class="note"><span class="spinner" style="border-top-color:#1e40af;border-color:#1e40af transparent transparent transparent"></span>Entrando...</div>';
+  try{
+    let res = await postToServer('loginEncarregado', {nome, pin});
+    $('btn-login').disabled = false;
+    if(res.success){
+      session = {encarregadoId: res.encarregadoId, nome: res.nome};
+      localStorage.setItem(K_SESSION, JSON.stringify(session));
+      await loadMasterData();
+      $('view-login').classList.add('hidden');
+      $('view-main').classList.remove('hidden');
+      $('who-name').textContent = session.nome;
+      initMain();
+    }else{
+      $('login-msg').innerHTML = '<div class="note err">'+esc(res.message||'Não foi possível entrar.')+'</div>';
+    }
+  }catch(err){
+    $('btn-login').disabled = false;
+    $('login-msg').innerHTML = '<div class="note err">Erro de conexão: '+esc(err.message)+'</div>';
+  }
+};
+
+$('btn-logout').onclick = () => {
+  localStorage.removeItem(K_SESSION);
+  session = null;
+  $('view-main').classList.add('hidden');
+  $('view-login').classList.remove('hidden');
+  $('login-nome').value = ''; $('login-pin').value = '';
+};
+
+function initMain(){
+  $('obra').innerHTML = '<option value="">Não informado</option>' + WORKS.map(w => '<option>'+esc(w.name)+'</option>').join('');
+  $('employee-checks').innerHTML = EMPLOYEES.length
+    ? EMPLOYEES.map(e => '<label class="check"><input type="checkbox" value="'+esc(e.id)+'" data-name="'+esc(e.name)+'"> '+esc(e.name)+'</label>').join('')
+    : '<p class="muted" style="padding:10px">Nenhum funcionário ativo encontrado. Conecte à internet uma vez para carregar a lista.</p>';
+  $('horario').value = nowTime();
+  updateTipoUI();
+  requestGeo();
+  updateOutboxBadge();
+  if(navigator.onLine) trySync();
+}
+
+$('tipo').onchange = updateTipoUI;
+function updateTipoUI(){
+  let t = $('tipo').value;
+  let isSpecial = ['Falta','Atestado','Declaração','Férias'].includes(t);
+  $('horario-field').classList.toggle('hidden', isSpecial);
+  $('photo-card').classList.toggle('hidden', isSpecial);
+}
+
+$('btn-check-all').onclick = () => document.querySelectorAll('#employee-checks input').forEach(x => x.checked = true);
+$('btn-check-none').onclick = () => document.querySelectorAll('#employee-checks input').forEach(x => x.checked = false);
+
+function requestGeo(){
+  if(!navigator.geolocation){
+    $('geo-status').className = 'note warn';
+    $('geo-status').textContent = 'Este navegador não suporta localização. O registro será enviado sem coordenadas GPS.';
+    return;
+  }
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      geo = {lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy};
+      $('geo-status').className = 'note ok';
+      $('geo-status').textContent = 'Localização obtida (precisão de ~' + Math.round(pos.coords.accuracy) + 'm).';
+    },
+    err => {
+      $('geo-status').className = 'note warn';
+      $('geo-status').textContent = 'Não foi possível obter a localização (' + err.message + '). O registro será enviado sem coordenadas GPS.';
+    },
+    {enableHighAccuracy: true, timeout: 10000, maximumAge: 60000}
+  );
+}
+
+$('photo-input').onchange = e => {
+  let file = e.target.files[0];
+  if(!file) return;
+  let img = new Image();
+  let reader = new FileReader();
+  reader.onload = ev => { img.onload = () => drawWatermark(img); img.src = ev.target.result; };
+  reader.readAsDataURL(file);
+};
+
+function drawWatermark(img){
+  let canvas = $('canvas');
+  let maxW = 1280;
+  let scale = Math.min(1, maxW / img.width);
+  let w = Math.round(img.width * scale), h = Math.round(img.height * scale);
+  canvas.width = w; canvas.height = h;
+  let ctx = canvas.getContext('2d');
+  ctx.drawImage(img, 0, 0, w, h);
+
+  let now = new Date();
+  let dataHora = pad(now.getDate())+'/'+pad(now.getMonth()+1)+'/'+now.getFullYear()+' '+pad(now.getHours())+':'+pad(now.getMinutes())+':'+pad(now.getSeconds());
+  let obra = $('obra').value || 'Obra não informada';
+  let geoText = geo ? ('Lat '+geo.lat.toFixed(6)+', Lng '+geo.lng.toFixed(6)) : 'Localização indisponível';
+  let lines = [dataHora, obra, geoText, session.nome];
+
+  let barH = 22 * lines.length + 16;
+  ctx.fillStyle = 'rgba(0,0,0,0.55)';
+  ctx.fillRect(0, h - barH, w, barH);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 16px Arial';
+  ctx.textBaseline = 'top';
+  lines.forEach((line, i) => ctx.fillText(line, 10, h - barH + 8 + i * 22));
+
+  watermarkedBase64 = canvas.toDataURL('image/jpeg', 0.85).split(',')[1];
+  $('preview').src = canvas.toDataURL('image/jpeg', 0.85);
+  $('preview').style.display = 'block';
+}
+
+$('btn-submit').onclick = async () => {
+  let obra = $('obra').value;
+  let tipo = $('tipo').value;
+  let horario = $('horario').value;
+  let isSpecial = ['Falta','Atestado','Declaração','Férias'].includes(tipo);
+  let selected = [...document.querySelectorAll('#employee-checks input:checked')].map(x => ({employeeId: x.value, name: x.dataset.name}));
+
+  if(!selected.length){ showSubmitMsg('err', 'Selecione ao menos um funcionário.'); return; }
+  if(!isSpecial && !horario){ showSubmitMsg('err', 'Informe o horário.'); return; }
+  if(!isSpecial && !watermarkedBase64){ showSubmitMsg('err', 'Tire a foto da equipe antes de enviar.'); return; }
+
+  let payload = {
+    encarregadoId: session.encarregadoId,
+    encarregadoNome: session.nome,
+    obra: obra,
+    date: todayISO(),
+    tipo: tipo,
+    horario: isSpecial ? '' : horario,
+    photoBase64: isSpecial ? '' : watermarkedBase64,
+    mimeType: 'image/jpeg',
+    lat: geo ? geo.lat : '',
+    lng: geo ? geo.lng : '',
+    funcionarios: selected
+  };
+
+  $('btn-submit').disabled = true;
+  showSubmitMsg('loading', 'Enviando registro...');
+  try{
+    if(!navigator.onLine) throw new Error('offline');
+    let res = await postToServer('registroEncarregado', payload);
+    $('btn-submit').disabled = false;
+    if(res.success){
+      showSubmitMsg('ok', 'Registro enviado com sucesso para ' + selected.length + ' funcionário(s)!');
+      resetForm();
+    }else{
+      showSubmitMsg('err', 'Falha ao enviar: ' + (res.message || 'erro desconhecido'));
+    }
+  }catch(err){
+    // Sem conexão (ou falha de rede): guarda na fila local e envia depois automaticamente
+    await addToOutbox({type: 'registro', payload, createdAt: new Date().toISOString()});
+    await updateOutboxBadge();
+    $('btn-submit').disabled = false;
+    showSubmitMsg('warn', 'Sem conexão agora — o registro foi salvo neste aparelho e será enviado automaticamente assim que a internet voltar.');
+    resetForm();
+  }
+};
+
+function showSubmitMsg(kind, text){
+  let cls = kind === 'ok' ? 'ok' : kind === 'err' ? 'err' : kind === 'warn' ? 'warn' : '';
+  let spinner = kind === 'loading' ? '<span class="spinner" style="border-top-color:#1e40af;border-color:#1e40af transparent transparent transparent"></span>' : '';
+  $('submit-msg').innerHTML = '<div class="note '+cls+'">'+spinner+text+'</div>';
+}
+
+function resetForm(){
+  document.querySelectorAll('#employee-checks input').forEach(x => x.checked = false);
+  $('photo-input').value = '';
+  $('preview').style.display = 'none';
+  watermarkedBase64 = null;
+  $('horario').value = nowTime();
+}
+
+// ===================================================================
+// Envio automático da fila pendente (quando volta a internet)
+// ===================================================================
+let syncing = false;
+async function trySync(){
+  if(syncing || !navigator.onLine) return;
+  syncing = true;
+  try{
+    let items = await getOutbox();
+    for(let item of items){
+      try{
+        let action = item.type === 'signature' ? 'submitSignature' : 'registroEncarregado';
+        let res = await postToServer(action, item.payload);
+        if(res.success){
+          await removeFromOutbox(item.id);
+        }
+      }catch(e){
+        break; // ainda sem conexão de verdade — para e tenta de novo mais tarde
+      }
+    }
+  }finally{
+    syncing = false;
+    updateOutboxBadge();
+  }
+}
+$('outbox-badge').onclick = trySync;
+setInterval(() => { if(navigator.onLine) trySync(); }, 60000); // tenta a cada 1 minuto, só por garantia
+
+// ===================================================================
+// Navegação entre abas (Registro / Assinaturas)
+// ===================================================================
+document.querySelectorAll('.tab-btn').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.tab-btn').forEach(x => x.classList.toggle('active', x === b));
+  $('tab-registro').classList.toggle('hidden', b.dataset.tab !== 'registro');
+  $('tab-assinaturas').classList.toggle('hidden', b.dataset.tab !== 'assinaturas');
+  $('view-sign').classList.add('hidden');
+  if(b.dataset.tab === 'assinaturas') loadPendingSignatures();
+});
+
+// ===================================================================
+// Fluxo de assinatura mensal
+// ===================================================================
+let pendingList = [];
+let currentSigning = null;
+let sigCtx = null, sigDrawing = false, sigHasStroke = false;
+let selfieBase64 = null;
+
+async function loadPendingSignatures(){
+  $('pending-list').innerHTML = '<p class="muted">Carregando...</p>';
+  if(!navigator.onLine){
+    $('pending-list').innerHTML = '<p class="muted">Sem conexão — conecte à internet para ver as pendências de assinatura.</p>';
+    return;
+  }
+  try{
+    let res = await postToServer('pendingSignatures', {});
+    if(!res.success){ $('pending-list').innerHTML = '<p class="muted">Erro: '+esc(res.message||'')+'</p>'; return; }
+    pendingList = res.pending || [];
+    if(!pendingList.length){ $('pending-list').innerHTML = '<p class="muted">Nenhuma assinatura pendente no momento.</p>'; return; }
+    $('pending-list').innerHTML = pendingList.map((p,i) =>
+      '<div class="pending-item"><span>'+esc(p.employeeName)+'<br><span class="muted">'+esc(p.month.split('-').reverse().join('/'))+'</span></span><button class="secondary" data-idx="'+i+'">Assinar</button></div>'
+    ).join('');
+    document.querySelectorAll('[data-idx]').forEach(b => b.onclick = () => openSignScreen(pendingList[Number(b.dataset.idx)]));
+  }catch(err){
+    $('pending-list').innerHTML = '<p class="muted">Erro de conexão: '+esc(err.message)+'</p>';
+  }
+}
+
+function openSignScreen(p){
+  currentSigning = p;
+  $('tab-registro').classList.add('hidden');
+  $('tab-assinaturas').classList.add('hidden');
+  $('view-sign').classList.remove('hidden');
+  $('sign-title').textContent = p.employeeName + ' — ' + p.month.split('-').reverse().join('/');
+  let s = p.summary;
+  $('sign-summary').innerHTML = s ? (
+    '<div class="summary-grid">' +
+    '<div>Dias trabalhados<strong>'+s.days+'</strong></div>' +
+    '<div>Faltas<strong>'+s.absences+'</strong></div>' +
+    '<div>Horas extras<strong>'+fmtH(s.extra)+'</strong></div>' +
+    '<div>Horas faltantes<strong>-'+fmtH(s.missing).slice(1)+'</strong></div>' +
+    '<div>Adicional noturno<strong>'+fmtH(s.nightPremium)+'</strong></div>' +
+    '<div>Saldo a pagar<strong>'+fmtH(s.balance)+'</strong></div>' +
+    '</div>'
+  ) : '<p class="muted">Resumo não disponível — confira o comprovante impresso com o administrador.</p>';
+  resetSignature();
+  selfieBase64 = null;
+  $('selfie-preview').style.display = 'none';
+  $('selfie-input').value = '';
+  $('sign-msg').innerHTML = '';
+  initSigPad();
+}
+
+$('btn-back-sign').onclick = () => {
+  $('view-sign').classList.add('hidden');
+  $('tab-assinaturas').classList.remove('hidden');
+};
+
+function initSigPad(){
+  let canvas = $('sig-pad');
+  canvas.width = canvas.clientWidth; canvas.height = canvas.clientHeight;
+  sigCtx = canvas.getContext('2d');
+  sigCtx.lineWidth = 2.5; sigCtx.lineCap = 'round'; sigCtx.strokeStyle = '#172033';
+  sigHasStroke = false;
+  let pos = e => {
+    let r = canvas.getBoundingClientRect();
+    let t = e.touches ? e.touches[0] : e;
+    return {x: t.clientX - r.left, y: t.clientY - r.top};
+  };
+  canvas.onpointerdown = e => { sigDrawing = true; let p = pos(e); sigCtx.beginPath(); sigCtx.moveTo(p.x, p.y); };
+  canvas.onpointermove = e => { if(!sigDrawing) return; let p = pos(e); sigCtx.lineTo(p.x, p.y); sigCtx.stroke(); sigHasStroke = true; };
+  canvas.onpointerup = () => { sigDrawing = false; invalidateStaleSelfie(); };
+  canvas.onpointerleave = () => sigDrawing = false;
+}
+function invalidateStaleSelfie(){
+  if(selfieBase64){
+    selfieBase64 = null;
+    $('selfie-preview').style.display = 'none';
+    $('selfie-input').value = '';
+    showSignMsg('warn', 'A assinatura mudou depois da selfie — tire a selfie de novo antes de enviar.');
+  }
+}
+$('btn-clear-sig').onclick = () => { let c = $('sig-pad'); sigCtx.clearRect(0,0,c.width,c.height); sigHasStroke = false; invalidateStaleSelfie(); };
+function resetSignature(){ if($('sig-pad').getContext) { let c = $('sig-pad'); let ctx = c.getContext('2d'); ctx.clearRect(0,0,c.width,c.height); } sigHasStroke = false; }
+
+$('selfie-input').onchange = e => {
+  let file = e.target.files[0];
+  if(!file) return;
+  let img = new Image();
+  let reader = new FileReader();
+  reader.onload = ev => { img.onload = () => drawSelfieWatermark(img); img.src = ev.target.result; };
+  reader.readAsDataURL(file);
+};
+
+function drawSelfieWatermark(img){
+  let canvas = $('selfie-canvas');
+  let maxW = 900;
+  let scale = Math.min(1, maxW / img.width);
+  let w = Math.round(img.width * scale), h = Math.round(img.height * scale);
+  canvas.width = w; canvas.height = h;
+  let ctx = canvas.getContext('2d');
+  ctx.drawImage(img, 0, 0, w, h);
+
+  let now = new Date();
+  let dataHora = pad(now.getDate())+'/'+pad(now.getMonth()+1)+'/'+now.getFullYear()+' '+pad(now.getHours())+':'+pad(now.getMinutes())+':'+pad(now.getSeconds());
+  let geoText = geo ? ('Lat '+geo.lat.toFixed(6)+', Lng '+geo.lng.toFixed(6)) : 'Localização indisponível';
+  let lines = [dataHora, geoText, currentSigning.employeeName + ' — ' + currentSigning.month.split('-').reverse().join('/')];
+
+  let barH = 20 * lines.length + 14;
+  ctx.fillStyle = 'rgba(0,0,0,0.55)';
+  ctx.fillRect(0, h - barH, w, barH);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 14px Arial';
+  ctx.textBaseline = 'top';
+  lines.forEach((line, i) => ctx.fillText(line, 8, h - barH + 6 + i * 20));
+
+  let sigCanvas = $('sig-pad');
+  let finalH = h + 90;
+  let finalCanvas = document.createElement('canvas');
+  finalCanvas.width = w; finalCanvas.height = finalH;
+  let fctx = finalCanvas.getContext('2d');
+  fctx.fillStyle = '#ffffff';
+  fctx.fillRect(0, 0, w, finalH);
+  fctx.drawImage(canvas, 0, 90);
+  fctx.strokeStyle = '#e2e8f0'; fctx.strokeRect(4, 4, w - 8, 82);
+  fctx.drawImage(sigCanvas, 8, 8, w - 16, 74);
+  fctx.fillStyle = '#64748b'; fctx.font = '10px Arial'; fctx.textBaseline = 'top';
+  fctx.fillText('Assinatura de ' + currentSigning.employeeName, 8, 74);
+
+  selfieBase64 = finalCanvas.toDataURL('image/jpeg', 0.85).split(',')[1];
+  $('selfie-preview').src = finalCanvas.toDataURL('image/jpeg', 0.85);
+  $('selfie-preview').style.display = 'block';
+}
+
+$('btn-submit-sign').onclick = async () => {
+  if(!sigHasStroke){ showSignMsg('err', 'Assine no quadro antes de continuar.'); return; }
+  if(!selfieBase64){ showSignMsg('err', 'Tire a selfie de confirmação antes de enviar.'); return; }
+  $('btn-submit-sign').disabled = true;
+  showSignMsg('loading', 'Enviando assinatura...');
+  let payload = {
+    employeeId: currentSigning.employeeId,
+    employeeName: currentSigning.employeeName,
+    month: currentSigning.month,
+    imageBase64: selfieBase64,
+    mimeType: 'image/jpeg',
+    lat: geo ? geo.lat : '',
+    lng: geo ? geo.lng : ''
+  };
+  try{
+    if(!navigator.onLine) throw new Error('offline');
+    let res = await postToServer('submitSignature', payload);
+    $('btn-submit-sign').disabled = false;
+    if(res.success){
+      showSignMsg('ok', 'Assinatura registrada com sucesso!');
+      setTimeout(() => { $('view-sign').classList.add('hidden'); $('tab-assinaturas').classList.remove('hidden'); loadPendingSignatures(); }, 1200);
+    }else{
+      showSignMsg('err', 'Falha: ' + (res.message || 'erro desconhecido'));
+    }
+  }catch(err){
+    await addToOutbox({type: 'signature', payload, createdAt: new Date().toISOString()});
+    await updateOutboxBadge();
+    $('btn-submit-sign').disabled = false;
+    showSignMsg('warn', 'Sem conexão — a assinatura foi salva neste aparelho e será enviada automaticamente quando a internet voltar.');
+    setTimeout(() => { $('view-sign').classList.add('hidden'); $('tab-assinaturas').classList.remove('hidden'); }, 1500);
+  }
+};
+
+function showSignMsg(kind, text){
+  let cls = kind === 'ok' ? 'ok' : kind === 'err' ? 'err' : kind === 'warn' ? 'warn' : '';
+  let spinner = kind === 'loading' ? '<span class="spinner" style="border-top-color:#1e40af;border-color:#1e40af transparent transparent transparent"></span>' : '';
+  $('sign-msg').innerHTML = '<div class="note '+cls+'">'+spinner+text+'</div>';
+}
+
+// ===================================================================
+// Inicialização
+// ===================================================================
+if('serviceWorker' in navigator){
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+}
+updateConnStatus();
+loadSession();
+if(navigator.onLine) loadMasterData();
+</script>
+</body>
+</html>
