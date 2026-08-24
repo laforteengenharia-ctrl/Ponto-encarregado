@@ -86,7 +86,7 @@ button:disabled{opacity:.5}
   <div id="tab-registro">
   <div class="card">
     <h2>Novo registro</h2>
-    <div class="field"><label>Obra / canteiro</label><select id="obra"></select></div>
+    <div class="field" id="obra-field"><label>Obra / canteiro</label><select id="obra"></select></div>
     <div class="field"><label>Tipo</label>
       <select id="tipo">
         <option>Entrada</option>
@@ -161,7 +161,7 @@ button:disabled{opacity:.5}
 // CONFIGURAÇÃO — troque pela URL do seu Web App antes de publicar
 // (Apps Script → Implantar → Gerenciar implantações → copiar a URL /exec)
 // ===================================================================
-const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzcsCiptF_RCcqg1inVn9KfByey0TpXfWJTHfURpUs7hLg7Zk5y88gzxae19CCwPMKx/exec';
+const APPS_SCRIPT_URL = 'COLE_AQUI_A_URL_DO_SEU_WEB_APP_TERMINANDO_EM_/exec';
 
 const K_SESSION = 'ponto_encarregado_session_v1';
 const K_MASTERDATA = 'ponto_encarregado_masterdata_v1';
@@ -343,6 +343,8 @@ $('btn-logout').onclick = () => {
 
 function initMain(){
   $('obra').innerHTML = '<option value="">Não informado</option>' + WORKS.map(w => '<option>'+esc(w.name)+'</option>').join('');
+  let lastObra = localStorage.getItem('ponto_last_obra_v1');
+  if(lastObra && WORKS.some(w => w.name === lastObra)) $('obra').value = lastObra;
   $('employee-checks').innerHTML = EMPLOYEES.length
     ? EMPLOYEES.map(e => '<label class="check"><input type="checkbox" value="'+esc(e.id)+'" data-name="'+esc(e.name)+'"> '+esc(e.name)+'</label>').join('')
     : '<p class="muted" style="padding:10px">Nenhum funcionário ativo encontrado. Conecte à internet uma vez para carregar a lista.</p>';
@@ -353,12 +355,16 @@ function initMain(){
   if(navigator.onLine) trySync();
 }
 
+$('obra').onchange = () => localStorage.setItem('ponto_last_obra_v1', $('obra').value);
 $('tipo').onchange = updateTipoUI;
 function updateTipoUI(){
   let t = $('tipo').value;
   let isSpecial = ['Falta','Atestado','Declaração','Férias'].includes(t);
   $('horario-field').classList.toggle('hidden', isSpecial);
   $('photo-card').classList.toggle('hidden', isSpecial);
+  // A obra só é perguntada na Entrada — nos demais tipos do mesmo dia (Saída, almoço)
+  // usa automaticamente a mesma obra já selecionada, sem precisar escolher de novo.
+  $('obra-field').classList.toggle('hidden', t !== 'Entrada');
 }
 
 $('btn-check-all').onclick = () => document.querySelectorAll('#employee-checks input').forEach(x => x.checked = true);
