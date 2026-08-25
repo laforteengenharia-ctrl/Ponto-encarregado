@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ponto-encarregado-v1';
+const CACHE_NAME = 'ponto-encarregado-v2';
 const APP_SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -20,6 +20,24 @@ self.addEventListener('fetch', e => {
   if(url.origin !== self.location.origin) return;
   if(e.request.method !== 'GET') return;
 
+  let isHTML = e.request.mode === 'navigate' || url.pathname.endsWith('.html') || url.pathname.endsWith('/');
+
+  if(isHTML){
+    // A tela principal SEMPRE tenta buscar a versão mais nova primeiro (rede).
+    // Só usa a cópia salva se estiver offline de verdade. Isso garante que uma
+    // atualização publicada no GitHub Pages apareça na próxima vez que abrir com
+    // internet, em vez de ficar presa numa versão antiga guardada no celular.
+    e.respondWith(
+      fetch(e.request).then(res => {
+        let resClone = res.clone();
+        caches.open(CACHE_NAME).then(cache => cache.put(e.request, resClone));
+        return res;
+      }).catch(() => caches.match(e.request))
+    );
+    return;
+  }
+
+  // Ícones, manifesto etc.: cache primeiro (mudam raramente, prioriza velocidade).
   e.respondWith(
     caches.match(e.request).then(cached => {
       let networkFetch = fetch(e.request).then(res => {
@@ -29,7 +47,6 @@ self.addEventListener('fetch', e => {
         }
         return res;
       }).catch(() => cached);
-      // Cache-first: responde rápido do cache se existir, mas atualiza em segundo plano.
       return cached || networkFetch;
     })
   );
