@@ -50,7 +50,8 @@ button:disabled{opacity:.5}
 .note.ok{background:#f0fdf4;color:#15803d}
 #preview{width:100%;border-radius:10px;margin-top:10px;display:none;border:1px solid var(--line)}
 #anexo-preview{width:100%;border-radius:10px;margin-top:10px;display:none;border:1px solid var(--line)}
-.mic-btn{border:0;background:var(--brand);color:#fff;border-radius:10px;padding:10px 14px;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;gap:6px;font-size:13px}
+.mic-btn{border:0;background:var(--brand);color:#fff;border-radius:10px;padding:8px 12px;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:5px;font-size:12px;line-height:1}
+.mic-btn.icon-only{width:42px;height:42px;padding:0;font-size:16px;flex:none}
 .mic-btn.listening{background:var(--bad);animation:pulse 1s infinite}
 .mic-btn:disabled{opacity:.4;cursor:not-allowed}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.6}}
@@ -75,8 +76,8 @@ button:disabled{opacity:.5}
     <h1>LA FORTE — Registro de Ponto</h1>
     <p class="muted">Entre com seu nome e PIN cadastrados pelo administrador.</p>
     <div class="actions" style="margin-top:10px"><button class="speak-btn" id="btn-speak-login" type="button">🔊 Ouvir instruções</button></div>
-    <div class="field-with-mic" style="margin-top:16px"><div class="field"><label>Nome</label><input id="login-nome" autocomplete="username"></div><button class="mic-btn" id="mic-nome" type="button">🎤</button></div>
-    <div class="field-with-mic"><div class="field"><label>PIN</label><input id="login-pin" type="password" inputmode="numeric" autocomplete="current-password"></div><button class="mic-btn" id="mic-pin" type="button">🎤</button></div>
+    <div class="field-with-mic" style="margin-top:16px"><div class="field"><label>Nome</label><input id="login-nome" autocomplete="username"></div><button class="mic-btn icon-only" id="mic-nome" type="button">🎤</button></div>
+    <div class="field-with-mic"><div class="field"><label>PIN</label><input id="login-pin" type="password" inputmode="numeric" autocomplete="current-password"></div><button class="mic-btn icon-only" id="mic-pin" type="button">🎤</button></div>
     <button class="primary" id="btn-login">Entrar</button>
     <div id="login-msg"></div>
   </div>
@@ -96,7 +97,7 @@ button:disabled{opacity:.5}
   <div class="card">
     <h2>Novo registro</h2>
     <div class="actions" style="margin-top:0"><button class="speak-btn" id="btn-speak-registro" type="button">🔊 Ouvir o que preencher</button></div>
-    <div class="field-with-mic" style="margin-top:14px" id="obra-field"><div class="field"><label>Obra / canteiro</label><select id="obra"></select></div><button class="mic-btn" id="mic-obra" type="button">🎤</button></div>
+    <div class="field-with-mic" style="margin-top:14px" id="obra-field"><div class="field"><label>Obra / canteiro</label><select id="obra"></select></div><button class="mic-btn icon-only" id="mic-obra" type="button">🎤</button></div>
     <div class="field"><label>Tipo</label>
       <select id="tipo">
         <option>Entrada</option>
@@ -822,9 +823,10 @@ async function micButtonAction(btn, onTranscript){
     alert('Este celular/navegador não tem reconhecimento de voz disponível. Funciona melhor no Chrome, no Android.');
     return;
   }
+  let isIconOnly = btn.classList.contains('icon-only');
   btn.classList.add('listening');
   let originalText = btn.textContent;
-  btn.textContent = '🎤 Ouvindo...';
+  btn.textContent = isIconOnly ? '🎙️' : '🎙️ Ouvindo...';
   try{
     let transcript = await listenOnce();
     await onTranscript(transcript);
