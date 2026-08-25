@@ -49,6 +49,14 @@ button:disabled{opacity:.5}
 .note.err{background:#fef2f2;color:#b91c1c}
 .note.ok{background:#f0fdf4;color:#15803d}
 #preview{width:100%;border-radius:10px;margin-top:10px;display:none;border:1px solid var(--line)}
+#anexo-preview{width:100%;border-radius:10px;margin-top:10px;display:none;border:1px solid var(--line)}
+.mic-btn{border:0;background:var(--brand);color:#fff;border-radius:10px;padding:10px 14px;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;gap:6px;font-size:13px}
+.mic-btn.listening{background:var(--bad);animation:pulse 1s infinite}
+.mic-btn:disabled{opacity:.4;cursor:not-allowed}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.6}}
+.field-with-mic{display:flex;gap:8px;align-items:flex-end}
+.field-with-mic>div{flex:1}
+.speak-btn{border:0;background:#eef2f7;color:#334155;border-radius:8px;padding:8px 10px;font-weight:800;cursor:pointer;font-size:16px}
 .spinner{display:inline-block;width:16px;height:16px;border:2px solid #fff;border-top-color:transparent;border-radius:50%;animation:spin .7s linear infinite;vertical-align:-3px;margin-right:6px}
 .conn-bar{display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:10px;font-size:12px;font-weight:700;margin-bottom:10px}
 .conn-bar.online{background:#f0fdf4;color:#15803d}
@@ -66,8 +74,9 @@ button:disabled{opacity:.5}
   <div class="card">
     <h1>LA FORTE — Registro de Ponto</h1>
     <p class="muted">Entre com seu nome e PIN cadastrados pelo administrador.</p>
-    <div class="field" style="margin-top:16px"><label>Nome</label><input id="login-nome" autocomplete="username"></div>
-    <div class="field"><label>PIN</label><input id="login-pin" type="password" inputmode="numeric" autocomplete="current-password"></div>
+    <div class="actions" style="margin-top:10px"><button class="speak-btn" id="btn-speak-login" type="button">🔊 Ouvir instruções</button></div>
+    <div class="field-with-mic" style="margin-top:16px"><div class="field"><label>Nome</label><input id="login-nome" autocomplete="username"></div><button class="mic-btn" id="mic-nome" type="button">🎤</button></div>
+    <div class="field-with-mic"><div class="field"><label>PIN</label><input id="login-pin" type="password" inputmode="numeric" autocomplete="current-password"></div><button class="mic-btn" id="mic-pin" type="button">🎤</button></div>
     <button class="primary" id="btn-login">Entrar</button>
     <div id="login-msg"></div>
   </div>
@@ -86,7 +95,8 @@ button:disabled{opacity:.5}
   <div id="tab-registro">
   <div class="card">
     <h2>Novo registro</h2>
-    <div class="field" id="obra-field"><label>Obra / canteiro</label><select id="obra"></select></div>
+    <div class="actions" style="margin-top:0"><button class="speak-btn" id="btn-speak-registro" type="button">🔊 Ouvir o que preencher</button></div>
+    <div class="field-with-mic" style="margin-top:14px" id="obra-field"><div class="field"><label>Obra / canteiro</label><select id="obra"></select></div><button class="mic-btn" id="mic-obra" type="button">🎤</button></div>
     <div class="field"><label>Tipo</label>
       <select id="tipo">
         <option>Entrada</option>
@@ -111,9 +121,17 @@ button:disabled{opacity:.5}
     <img id="preview">
   </div>
 
+  <div class="card hidden" id="anexo-card">
+    <h2>Foto do atestado / declaração</h2>
+    <p class="muted">Tire uma foto legível do documento (ou escolha um arquivo já salvo no celular). Selecione só o funcionário a quem pertence este documento.</p>
+    <input id="anexo-input" type="file" accept="image/*,application/pdf" style="margin-top:10px">
+    <img id="anexo-preview">
+    <p class="muted" id="anexo-filename" style="margin-top:6px"></p>
+  </div>
+
   <div class="card">
     <h2>Funcionários presentes</h2>
-    <div class="actions" style="margin-top:0;margin-bottom:10px"><button class="secondary" id="btn-check-all">Marcar todos</button><button class="secondary" id="btn-check-none">Limpar</button></div>
+    <div class="actions" style="margin-top:0;margin-bottom:10px"><button class="secondary" id="btn-check-all">Marcar todos</button><button class="secondary" id="btn-check-none">Limpar</button><button class="mic-btn" id="mic-funcionario" type="button">🎤 Falar nome</button></div>
     <div class="checklist" id="employee-checks"></div>
   </div>
 
@@ -360,8 +378,10 @@ $('tipo').onchange = updateTipoUI;
 function updateTipoUI(){
   let t = $('tipo').value;
   let isSpecial = ['Falta','Atestado','Declaração','Férias'].includes(t);
+  let isDocumento = ['Atestado','Declaração'].includes(t);
   $('horario-field').classList.toggle('hidden', isSpecial);
   $('photo-card').classList.toggle('hidden', isSpecial);
+  $('anexo-card').classList.toggle('hidden', !isDocumento);
   // A obra só é perguntada na Entrada — nos demais tipos do mesmo dia (Saída, almoço)
   // usa automaticamente a mesma obra já selecionada, sem precisar escolher de novo.
   $('obra-field').classList.toggle('hidden', t !== 'Entrada');
@@ -399,6 +419,26 @@ $('photo-input').onchange = e => {
   reader.readAsDataURL(file);
 };
 
+let anexoBase64 = null, anexoMimeType = null, anexoFilename = null;
+$('anexo-input').onchange = e => {
+  let file = e.target.files[0];
+  if(!file) return;
+  anexoMimeType = file.type || 'application/octet-stream';
+  anexoFilename = file.name || 'anexo';
+  let reader = new FileReader();
+  reader.onload = ev => {
+    anexoBase64 = ev.target.result.split(',')[1];
+    $('anexo-filename').textContent = 'Arquivo selecionado: ' + anexoFilename;
+    if(file.type && file.type.startsWith('image/')){
+      $('anexo-preview').src = ev.target.result;
+      $('anexo-preview').style.display = 'block';
+    }else{
+      $('anexo-preview').style.display = 'none';
+    }
+  };
+  reader.readAsDataURL(file);
+};
+
 function drawWatermark(img){
   let canvas = $('canvas');
   let maxW = 1280;
@@ -432,11 +472,14 @@ $('btn-submit').onclick = async () => {
   let tipo = $('tipo').value;
   let horario = $('horario').value;
   let isSpecial = ['Falta','Atestado','Declaração','Férias'].includes(tipo);
+  let isDocumento = ['Atestado','Declaração'].includes(tipo);
   let selected = [...document.querySelectorAll('#employee-checks input:checked')].map(x => ({employeeId: x.value, name: x.dataset.name}));
 
   if(!selected.length){ showSubmitMsg('err', 'Selecione ao menos um funcionário.'); return; }
   if(!isSpecial && !horario){ showSubmitMsg('err', 'Informe o horário.'); return; }
   if(!isSpecial && !watermarkedBase64){ showSubmitMsg('err', 'Tire a foto da equipe antes de enviar.'); return; }
+  if(isDocumento && selected.length !== 1){ showSubmitMsg('err', 'Atestado e Declaração são de UM funcionário só — selecione apenas a pessoa a quem pertence o documento.'); return; }
+  if(isDocumento && !anexoBase64){ showSubmitMsg('err', 'Tire uma foto (ou escolha o arquivo) do atestado/declaração antes de enviar.'); return; }
 
   let payload = {
     encarregadoId: session.encarregadoId,
@@ -445,8 +488,11 @@ $('btn-submit').onclick = async () => {
     date: todayISO(),
     tipo: tipo,
     horario: isSpecial ? '' : horario,
-    photoBase64: isSpecial ? '' : watermarkedBase64,
+    photoBase64: (!isSpecial) ? watermarkedBase64 : '',
     mimeType: 'image/jpeg',
+    anexoBase64: isDocumento ? anexoBase64 : '',
+    anexoMimeType: isDocumento ? anexoMimeType : '',
+    anexoFilename: isDocumento ? anexoFilename : '',
     lat: geo ? geo.lat : '',
     lng: geo ? geo.lng : '',
     funcionarios: selected
@@ -478,6 +524,7 @@ function showSubmitMsg(kind, text){
   let cls = kind === 'ok' ? 'ok' : kind === 'err' ? 'err' : kind === 'warn' ? 'warn' : '';
   let spinner = kind === 'loading' ? '<span class="spinner" style="border-top-color:#1e40af;border-color:#1e40af transparent transparent transparent"></span>' : '';
   $('submit-msg').innerHTML = '<div class="note '+cls+'">'+spinner+text+'</div>';
+  if(speechSupported()) speakText(text);
 }
 
 function resetForm(){
@@ -485,6 +532,10 @@ function resetForm(){
   $('photo-input').value = '';
   $('preview').style.display = 'none';
   watermarkedBase64 = null;
+  $('anexo-input').value = '';
+  $('anexo-preview').style.display = 'none';
+  $('anexo-filename').textContent = '';
+  anexoBase64 = null; anexoMimeType = null; anexoFilename = null;
   $('horario').value = nowTime();
 }
 
@@ -698,6 +749,142 @@ function showSignMsg(kind, text){
   let cls = kind === 'ok' ? 'ok' : kind === 'err' ? 'err' : kind === 'warn' ? 'warn' : '';
   let spinner = kind === 'loading' ? '<span class="spinner" style="border-top-color:#1e40af;border-color:#1e40af transparent transparent transparent"></span>' : '';
   $('sign-msg').innerHTML = '<div class="note '+cls+'">'+spinner+text+'</div>';
+}
+
+// ===================================================================
+// Acessibilidade por voz — para quem tem dificuldade de leitura/escrita.
+// Funciona melhor no Chrome para Android; em navegadores sem suporte,
+// os botões de microfone/ouvir ficam escondidos automaticamente.
+// ===================================================================
+function speechRecognitionSupported(){
+  return !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+}
+function ttsSupported(){
+  return 'speechSynthesis' in window;
+}
+function speechSupported(){
+  return ttsSupported();
+}
+
+function speakText(text){
+  if(!ttsSupported()) return;
+  try{
+    window.speechSynthesis.cancel();
+    let u = new SpeechSynthesisUtterance(text);
+    u.lang = 'pt-BR';
+    u.rate = 0.95;
+    window.speechSynthesis.speak(u);
+  }catch(e){}
+}
+
+function listenOnce(){
+  return new Promise((resolve, reject) => {
+    let SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if(!SR){ reject(new Error('Reconhecimento de voz não é suportado neste navegador. Use o Chrome no Android.')); return; }
+    let rec = new SR();
+    rec.lang = 'pt-BR';
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    let done = false;
+    rec.onresult = e => { done = true; resolve(e.results[0][0].transcript); };
+    rec.onerror = e => { if(!done){ done = true; reject(new Error(e.error || 'erro no microfone')); } };
+    rec.onend = () => { if(!done) reject(new Error('Não entendi, tente novamente.')); };
+    try{ rec.start(); }catch(e){ reject(e); }
+  });
+}
+
+function normalizeText(s){
+  return String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9 ]/g,'').trim();
+}
+
+// Acha, entre as opções, a que mais se parece com o que foi falado.
+function findBestMatch(spoken, options, getLabel){
+  let ns = normalizeText(spoken);
+  if(!ns) return null;
+  let words = ns.split(/\s+/).filter(Boolean);
+  let best = null, bestScore = 0;
+  options.forEach(opt => {
+    let label = normalizeText(getLabel(opt));
+    let score = 0;
+    if(label === ns) score = 100;
+    else if(label.includes(ns) || ns.includes(label)) score = 50;
+    else{
+      let labelWords = label.split(/\s+/).filter(Boolean);
+      words.forEach(w => { if(w.length > 2 && labelWords.some(lw => lw.includes(w) || w.includes(lw))) score += 5; });
+    }
+    if(score > bestScore){ bestScore = score; best = opt; }
+  });
+  return bestScore >= 5 ? best : null;
+}
+
+async function micButtonAction(btn, onTranscript){
+  if(!speechRecognitionSupported()){
+    alert('Este celular/navegador não tem reconhecimento de voz disponível. Funciona melhor no Chrome, no Android.');
+    return;
+  }
+  btn.classList.add('listening');
+  let originalText = btn.textContent;
+  btn.textContent = '🎤 Ouvindo...';
+  try{
+    let transcript = await listenOnce();
+    await onTranscript(transcript);
+  }catch(err){
+    speakText('Não entendi. Tente de novo.');
+  }finally{
+    btn.classList.remove('listening');
+    btn.textContent = originalText;
+  }
+}
+
+$('btn-speak-login').onclick = () => {
+  speakText('Diga seu nome tocando no microfone ao lado do campo Nome. Depois diga seu PIN tocando no microfone ao lado do campo PIN. Depois toque em Entrar.');
+};
+$('mic-nome').onclick = () => micButtonAction($('mic-nome'), async transcript => {
+  $('login-nome').value = transcript.trim();
+  speakText('Nome preenchido: ' + transcript);
+});
+$('mic-pin').onclick = () => micButtonAction($('mic-pin'), async transcript => {
+  let digits = transcript.replace(/\D/g, '');
+  if(!digits){ speakText('Não entendi números. Tente falar o PIN de novo, número por número.'); return; }
+  $('login-pin').value = digits;
+  speakText('PIN preenchido.');
+});
+
+$('btn-speak-registro').onclick = () => {
+  let msg = 'Escolha a obra falando no microfone ao lado de Obra. Escolha o tipo de registro na lista: Entrada, Saída, Falta, Atestado ou Declaração. '
+    + 'Depois toque no microfone Falar Nome para marcar cada funcionário presente, um de cada vez. '
+    + 'Depois toque em Enviar Registro.';
+  speakText(msg);
+};
+$('mic-obra').onclick = () => micButtonAction($('mic-obra'), async transcript => {
+  let match = findBestMatch(transcript, WORKS, w => w.name);
+  if(match){
+    $('obra').value = match.name;
+    localStorage.setItem('ponto_last_obra_v1', match.name);
+    speakText('Obra selecionada: ' + match.name);
+  }else{
+    speakText('Não encontrei essa obra na lista. Tente falar o nome de novo, ou escolha manualmente.');
+  }
+});
+$('mic-funcionario').onclick = () => micButtonAction($('mic-funcionario'), async transcript => {
+  let match = findBestMatch(transcript, EMPLOYEES, e => e.name);
+  if(match){
+    let input = [...document.querySelectorAll('#employee-checks input')].find(x => x.value === match.id);
+    if(input){
+      input.checked = !input.checked;
+      speakText((input.checked ? 'Marcado: ' : 'Desmarcado: ') + match.name);
+    }
+  }else{
+    speakText('Não encontrei esse funcionário na lista. Tente falar o nome completo.');
+  }
+});
+
+// Esconde os botões de voz automaticamente se o navegador não suportar.
+if(!speechRecognitionSupported()){
+  document.querySelectorAll('.mic-btn').forEach(b => b.style.display = 'none');
+}
+if(!ttsSupported()){
+  document.querySelectorAll('.speak-btn').forEach(b => b.style.display = 'none');
 }
 
 // ===================================================================
