@@ -20,7 +20,7 @@ h1{font-size:19px;margin:0 0 4px}
 h2{font-size:16px;margin:0 0 12px}
 p.muted{color:var(--muted);margin:4px 0 0;font-size:13px}
 label{display:block;font-size:13px;font-weight:700;color:#475569;margin:0 0 5px}
-input,select,button{font:inherit;width:100%;border:1px solid #cbd5e1;border-radius:10px;padding:12px;background:#fff;color:var(--ink)}
+input,select,button,textarea{font:inherit;width:100%;border:1px solid #cbd5e1;border-radius:10px;padding:12px;background:#fff;color:var(--ink)}
 input:focus,select:focus{outline:3px solid #bfdbfe;border-color:var(--brand)}
 .field{margin-bottom:14px}
 button.primary{background:var(--brand);color:#fff;border:0;font-weight:800;padding:14px;font-size:16px}
@@ -65,6 +65,16 @@ button:disabled{opacity:.5}
 .conn-dot{width:8px;height:8px;border-radius:50%;background:currentColor}
 .outbox-badge{background:#f59e0b;color:#fff;border-radius:999px;padding:1px 8px;font-size:11px;margin-left:6px}
 @keyframes spin{to{transform:rotate(360deg)}}
+textarea{border:1px solid #cbd5e1;border-radius:10px;padding:12px;background:#fff;color:var(--ink);min-height:90px;resize:vertical}
+textarea:focus{outline:3px solid #bfdbfe;border-color:var(--brand)}
+.label-row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:5px}
+.label-row label{margin:0}
+.two-cols{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.fotos-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.fotos-grid .foto{position:relative}
+.fotos-grid img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;border:1px solid var(--line);display:block}
+.fotos-grid button{position:absolute;top:4px;right:4px;width:26px;height:26px;padding:0;border:0;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;font-weight:800;line-height:26px}
+.hist-item{padding:10px 12px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;font-size:13px}
 </style>
 </head>
 <body>
@@ -90,7 +100,8 @@ button:disabled{opacity:.5}
   </div>
   <div class="tabs">
     <button class="tab-btn active" data-tab="registro">Registrar ponto</button>
-    <button class="tab-btn" data-tab="assinaturas">Assinaturas pendentes</button>
+    <button class="tab-btn" data-tab="diario">Diário de obra</button>
+    <button class="tab-btn" data-tab="assinaturas">Assinaturas</button>
   </div>
 
   <div id="tab-registro">
@@ -138,6 +149,59 @@ button:disabled{opacity:.5}
 
   <button class="primary" id="btn-submit">Enviar registro</button>
   <div id="submit-msg"></div>
+  </div>
+
+  <div id="tab-diario" class="hidden">
+  <div class="card">
+    <h2>Diário de obra do dia</h2>
+    <p class="muted">Um diário por obra por dia. Se enviar de novo o mesmo dia e obra, o diário é atualizado e as fotos novas se somam às anteriores.</p>
+    <div class="actions" style="margin-top:10px"><button class="speak-btn" id="btn-speak-diario" type="button">🔊 Ouvir o que preencher</button></div>
+    <div class="two-cols" style="margin-top:14px">
+      <div class="field"><label>Data</label><input id="d-data" type="date"></div>
+      <div class="field"><label>Condição de trabalho</label>
+        <select id="d-condicao"><option>Normal</option><option>Parcial</option><option>Paralisado</option></select>
+      </div>
+    </div>
+    <div class="field-with-mic"><div class="field"><label>Obra / canteiro</label><select id="d-obra"></select></div><button class="mic-btn icon-only" id="mic-d-obra" type="button">🎤</button></div>
+    <div class="two-cols">
+      <div class="field"><label>Tempo — manhã</label>
+        <select id="d-clima-manha"><option>Bom</option><option>Nublado</option><option>Chuva fraca</option><option>Chuva forte</option></select>
+      </div>
+      <div class="field"><label>Tempo — tarde</label>
+        <select id="d-clima-tarde"><option>Bom</option><option>Nublado</option><option>Chuva fraca</option><option>Chuva forte</option></select>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Equipe no canteiro</h2>
+    <div class="actions" style="margin-top:0;margin-bottom:10px"><button class="secondary" id="d-check-all">Marcar todos</button><button class="secondary" id="d-check-none">Limpar</button><button class="mic-btn" id="mic-d-funcionario" type="button">🎤 Falar nome</button></div>
+    <div class="checklist" id="d-employee-checks"></div>
+    <div class="field" style="margin-top:12px"><div class="label-row"><label>Terceiros / outras equipes (opcional)</label><button class="mic-btn icon-only" data-mic-for="d-terceiros" type="button">🎤</button></div><input id="d-terceiros" placeholder="Ex.: 2 eletricistas da empresa X"></div>
+  </div>
+
+  <div class="card">
+    <h2>O que aconteceu hoje</h2>
+    <div class="field"><div class="label-row"><label>Atividades executadas</label><button class="mic-btn icon-only" data-mic-for="d-atividades" type="button">🎤</button></div><textarea id="d-atividades" placeholder="Ex.: Concretagem da laje do 2º pavimento; alvenaria do bloco B"></textarea></div>
+    <div class="field"><div class="label-row"><label>Ocorrências / problemas (opcional)</label><button class="mic-btn icon-only" data-mic-for="d-ocorrencias" type="button">🎤</button></div><textarea id="d-ocorrencias" placeholder="Ex.: Falta de material, visita do cliente, acidente, chuva parou o serviço às 14h"></textarea></div>
+    <div class="field"><div class="label-row"><label>Materiais e equipamentos recebidos (opcional)</label><button class="mic-btn icon-only" data-mic-for="d-materiais" type="button">🎤</button></div><textarea id="d-materiais" placeholder="Ex.: 10 m³ de concreto; locação de betoneira"></textarea></div>
+  </div>
+
+  <div class="card">
+    <h2>Fotos do serviço</h2>
+    <p class="muted">Até 8 fotos. Cada uma recebe data, hora, obra e localização automaticamente.</p>
+    <input id="d-fotos-input" type="file" accept="image/*" capture="environment" multiple style="margin-top:10px">
+    <div class="fotos-grid" id="d-fotos-grid"></div>
+  </div>
+
+  <button class="primary" id="btn-submit-diario">Enviar diário</button>
+  <div id="diario-msg"></div>
+
+  <div class="card" style="margin-top:14px">
+    <h2>Diários enviados</h2>
+    <p class="muted">Últimos diários da obra selecionada acima.</p>
+    <div id="diario-hist" style="margin-top:10px"></div>
+  </div>
   </div>
 
   <div id="tab-assinaturas" class="hidden">
@@ -315,8 +379,29 @@ async function loadMasterData(){
 // ===================================================================
 // Sessão / login
 // ===================================================================
+function loadCachedMasterData(){
+  try{
+    let cached = JSON.parse(localStorage.getItem(K_MASTERDATA) || 'null');
+    if(cached){ EMPLOYEES = cached.employees || []; WORKS = cached.works || []; }
+  }catch(e){}
+}
+
+// Depois que a lista nova de funcionarios/obras chega do servidor, redesenha as
+// listas sem perder o que ja estava marcado/selecionado na tela.
+function refreshListsKeepingSelection(){
+  let keep = sel => [...document.querySelectorAll(sel + ' input:checked')].map(x => x.value);
+  let reg = keep('#employee-checks'), dia = keep('#d-employee-checks');
+  let obra = $('obra').value, dObra = $('d-obra').value;
+  initMain();
+  if(obra && WORKS.some(w => w.name === obra)) $('obra').value = obra;
+  if(dObra && WORKS.some(w => w.name === dObra)){ $('d-obra').value = dObra; loadDiarioRascunho(); }
+  document.querySelectorAll('#employee-checks input').forEach(x => { if(reg.includes(x.value)) x.checked = true; });
+  document.querySelectorAll('#d-employee-checks input').forEach(x => { if(dia.includes(x.value)) x.checked = true; });
+}
+
 function loadSession(){
   try{ session = JSON.parse(localStorage.getItem(K_SESSION)||'null'); }catch(e){ session = null; }
+  loadCachedMasterData();
   if(session && session.nome){
     $('view-login').classList.add('hidden');
     $('view-main').classList.remove('hidden');
@@ -368,6 +453,7 @@ function initMain(){
     ? EMPLOYEES.map(e => '<label class="check"><input type="checkbox" value="'+esc(e.id)+'" data-name="'+esc(e.name)+'"> '+esc(e.name)+'</label>').join('')
     : '<p class="muted" style="padding:10px">Nenhum funcionário ativo encontrado. Conecte à internet uma vez para carregar a lista.</p>';
   $('horario').value = nowTime();
+  initDiario();
   updateTipoUI();
   requestGeo();
   updateOutboxBadge();
@@ -551,7 +637,7 @@ async function trySync(){
     let items = await getOutbox();
     for(let item of items){
       try{
-        let action = item.type === 'signature' ? 'submitSignature' : 'registroEncarregado';
+        let action = item.type === 'signature' ? 'submitSignature' : item.type === 'diario' ? 'submitDiario' : 'registroEncarregado';
         let res = await postToServer(action, item.payload);
         if(res.success){
           await removeFromOutbox(item.id);
@@ -574,9 +660,11 @@ setInterval(() => { if(navigator.onLine) trySync(); }, 60000); // tenta a cada 1
 document.querySelectorAll('.tab-btn').forEach(b => b.onclick = () => {
   document.querySelectorAll('.tab-btn').forEach(x => x.classList.toggle('active', x === b));
   $('tab-registro').classList.toggle('hidden', b.dataset.tab !== 'registro');
+  $('tab-diario').classList.toggle('hidden', b.dataset.tab !== 'diario');
   $('tab-assinaturas').classList.toggle('hidden', b.dataset.tab !== 'assinaturas');
   $('view-sign').classList.add('hidden');
   if(b.dataset.tab === 'assinaturas') loadPendingSignatures();
+  if(b.dataset.tab === 'diario') openDiarioTab();
 });
 
 // ===================================================================
@@ -610,6 +698,7 @@ async function loadPendingSignatures(){
 function openSignScreen(p){
   currentSigning = p;
   $('tab-registro').classList.add('hidden');
+  $('tab-diario').classList.add('hidden');
   $('tab-assinaturas').classList.add('hidden');
   $('view-sign').classList.remove('hidden');
   $('sign-title').textContent = p.employeeName + ' — ' + p.month.split('-').reverse().join('/');
@@ -753,6 +842,205 @@ function showSignMsg(kind, text){
 }
 
 // ===================================================================
+// Diário de obra
+// ===================================================================
+const K_DIARIO_RASCUNHO = 'ponto_diario_rascunho_v1';
+const DIARIO_MAX_FOTOS = 8;
+let diarioFotos = []; // {base64, dataUrl}
+let diarioReady = false;
+let diarioHistCache = [];
+
+function initDiario(){
+  $('d-obra').innerHTML = '<option value="">Selecione a obra</option>' + WORKS.map(w => '<option>'+esc(w.name)+'</option>').join('');
+  $('d-employee-checks').innerHTML = EMPLOYEES.length
+    ? EMPLOYEES.map(e => '<label class="check"><input type="checkbox" value="'+esc(e.id)+'" data-name="'+esc(e.name)+'"> '+esc(e.name)+'</label>').join('')
+    : '<p class="muted" style="padding:10px">Nenhum funcionário ativo encontrado. Conecte à internet uma vez para carregar a lista.</p>';
+  $('d-data').max = todayISO();
+  if(!$('d-data').value) $('d-data').value = todayISO();
+  let lastObra = localStorage.getItem('ponto_last_diario_obra_v1') || localStorage.getItem('ponto_last_obra_v1');
+  if(lastObra && WORKS.some(w => w.name === lastObra)) $('d-obra').value = lastObra;
+  diarioReady = true;
+  loadDiarioRascunho();
+}
+
+function openDiarioTab(){
+  if(!$('d-data').value) $('d-data').value = todayISO();
+  if(!geo) requestGeo();
+  loadDiarioHist();
+}
+
+function diarioKey(){ return $('d-data').value + '|' + $('d-obra').value; }
+function diarioFieldIds(){ return ['d-condicao','d-clima-manha','d-clima-tarde','d-terceiros','d-atividades','d-ocorrencias','d-materiais']; }
+
+// Rascunho: o que foi digitado fica guardado no aparelho (por data + obra) até o
+// envio, para o encarregado poder preencher aos poucos durante o dia.
+function saveDiarioRascunho(){
+  if(!diarioReady || !$('d-obra').value) return;
+  let all = {};
+  try{ all = JSON.parse(localStorage.getItem(K_DIARIO_RASCUNHO) || '{}'); }catch(e){}
+  let r = {};
+  diarioFieldIds().forEach(id => r[id] = $(id).value);
+  r.equipe = [...document.querySelectorAll('#d-employee-checks input:checked')].map(x => x.value);
+  all[diarioKey()] = r;
+  // guarda só os rascunhos dos últimos 7 dias
+  let limite = new Date(Date.now() - 7*86400000).toISOString().slice(0,10);
+  Object.keys(all).forEach(k => { if(k.split('|')[0] < limite) delete all[k]; });
+  localStorage.setItem(K_DIARIO_RASCUNHO, JSON.stringify(all));
+}
+function loadDiarioRascunho(){
+  let all = {};
+  try{ all = JSON.parse(localStorage.getItem(K_DIARIO_RASCUNHO) || '{}'); }catch(e){}
+  let r = all[diarioKey()];
+  // Sem rascunho neste aparelho: se o diario deste dia/obra ja foi enviado
+  // (por este ou outro celular), carrega o que esta no servidor.
+  if(!r){
+    let d = diarioHistCache.find(x => x.obra === $('d-obra').value && x.date === $('d-data').value);
+    if(d) r = {'d-condicao': d.condicao, 'd-clima-manha': d.climaManha, 'd-clima-tarde': d.climaTarde, 'd-terceiros': d.terceiros,
+      'd-atividades': d.atividades, 'd-ocorrencias': d.ocorrencias, 'd-materiais': d.materiais, equipe: (d.equipe||[]).map(e => String(e.employeeId))};
+  }
+  diarioFieldIds().forEach(id => {
+    let el = $(id);
+    if(el.tagName === 'SELECT'){ el.value = (r && r[id]) || el.options[0].value; if(el.selectedIndex < 0) el.selectedIndex = 0; }
+    else el.value = (r && r[id]) || '';
+  });
+  let marcados = (r && r.equipe) || [];
+  document.querySelectorAll('#d-employee-checks input').forEach(x => x.checked = marcados.includes(x.value));
+}
+
+$('d-data').onchange = () => { if($('d-data').value > todayISO()) $('d-data').value = todayISO(); loadDiarioRascunho(); };
+$('d-obra').onchange = () => { localStorage.setItem('ponto_last_diario_obra_v1', $('d-obra').value); loadDiarioRascunho(); loadDiarioHist(); };
+diarioFieldIds().forEach(id => $(id).addEventListener(id.startsWith('d-c') ? 'change' : 'input', saveDiarioRascunho));
+$('d-employee-checks').addEventListener('change', saveDiarioRascunho);
+$('d-check-all').onclick = () => { document.querySelectorAll('#d-employee-checks input').forEach(x => x.checked = true); saveDiarioRascunho(); };
+$('d-check-none').onclick = () => { document.querySelectorAll('#d-employee-checks input').forEach(x => x.checked = false); saveDiarioRascunho(); };
+
+$('d-fotos-input').onchange = async e => {
+  let files = [...e.target.files];
+  e.target.value = '';
+  for(let file of files){
+    if(diarioFotos.length >= DIARIO_MAX_FOTOS){ showDiarioMsg('warn', 'Máximo de ' + DIARIO_MAX_FOTOS + ' fotos por envio.'); break; }
+    try{ diarioFotos.push(await watermarkDiarioFoto(file)); }catch(err){}
+  }
+  renderDiarioFotos();
+};
+function renderDiarioFotos(){
+  $('d-fotos-grid').innerHTML = diarioFotos.map((f,i) => '<div class="foto"><img src="'+f.dataUrl+'"><button type="button" data-rm-foto="'+i+'">×</button></div>').join('');
+  document.querySelectorAll('[data-rm-foto]').forEach(b => b.onclick = () => { diarioFotos.splice(Number(b.dataset.rmFoto), 1); renderDiarioFotos(); });
+}
+function watermarkDiarioFoto(file){
+  return new Promise((resolve, reject) => {
+    let reader = new FileReader();
+    reader.onerror = reject;
+    reader.onload = ev => {
+      let img = new Image();
+      img.onerror = reject;
+      img.onload = () => {
+        let maxW = 1280;
+        let scale = Math.min(1, maxW / img.width);
+        let w = Math.round(img.width * scale), h = Math.round(img.height * scale);
+        let canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        let ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        let now = new Date();
+        let dataHora = pad(now.getDate())+'/'+pad(now.getMonth()+1)+'/'+now.getFullYear()+' '+pad(now.getHours())+':'+pad(now.getMinutes())+':'+pad(now.getSeconds());
+        let geoText = geo ? ('Lat '+geo.lat.toFixed(6)+', Lng '+geo.lng.toFixed(6)) : 'Localização indisponível';
+        let lines = [dataHora, 'Diário de obra — ' + ($('d-obra').value || 'Obra não informada'), geoText, session.nome];
+        let barH = 22 * lines.length + 16;
+        ctx.fillStyle = 'rgba(0,0,0,0.55)';
+        ctx.fillRect(0, h - barH, w, barH);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 16px Arial';
+        ctx.textBaseline = 'top';
+        lines.forEach((line, i) => ctx.fillText(line, 10, h - barH + 8 + i * 22));
+        let dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+        resolve({dataUrl, base64: dataUrl.split(',')[1]});
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function showDiarioMsg(kind, text){
+  let cls = kind === 'ok' ? 'ok' : kind === 'err' ? 'err' : kind === 'warn' ? 'warn' : '';
+  let spinner = kind === 'loading' ? '<span class="spinner" style="border-top-color:#1e40af;border-color:#1e40af transparent transparent transparent"></span>' : '';
+  $('diario-msg').innerHTML = '<div class="note '+cls+'">'+spinner+text+'</div>';
+  if(kind !== 'loading' && speechSupported()) speakText(text);
+}
+
+$('btn-submit-diario').onclick = async () => {
+  let date = $('d-data').value, obra = $('d-obra').value;
+  let equipe = [...document.querySelectorAll('#d-employee-checks input:checked')].map(x => ({employeeId: x.value, name: x.dataset.name}));
+  let atividades = $('d-atividades').value.trim();
+  if(!date){ showDiarioMsg('err', 'Informe a data.'); return; }
+  if(!obra){ showDiarioMsg('err', 'Escolha a obra.'); return; }
+  if(!atividades && $('d-condicao').value !== 'Paralisado'){ showDiarioMsg('err', 'Escreva (ou fale) as atividades executadas hoje.'); return; }
+  let payload = {
+    encarregadoId: session.encarregadoId,
+    encarregadoNome: session.nome,
+    date, obra,
+    condicao: $('d-condicao').value,
+    climaManha: $('d-clima-manha').value,
+    climaTarde: $('d-clima-tarde').value,
+    equipe,
+    terceiros: $('d-terceiros').value.trim(),
+    atividades,
+    ocorrencias: $('d-ocorrencias').value.trim(),
+    materiais: $('d-materiais').value.trim(),
+    fotos: diarioFotos.map(f => ({base64: f.base64, mimeType: 'image/jpeg'})),
+    lat: geo ? geo.lat : '',
+    lng: geo ? geo.lng : ''
+  };
+  // Depois de enviar, os textos continuam na tela (e no rascunho) para o
+  // encarregado poder completar e reenviar o mesmo dia; so as fotos saem, porque
+  // ja foram enviadas.
+  let finish = () => { diarioFotos = []; renderDiarioFotos(); };
+  $('btn-submit-diario').disabled = true;
+  showDiarioMsg('loading', 'Enviando diário...');
+  try{
+    if(!navigator.onLine) throw new Error('offline');
+    let res = await postToServer('submitDiario', payload);
+    $('btn-submit-diario').disabled = false;
+    if(res.success){
+      showDiarioMsg('ok', res.updated ? 'Diário atualizado com sucesso!' : 'Diário enviado com sucesso!');
+      finish();
+      loadDiarioHist();
+    }else{
+      showDiarioMsg('err', 'Falha ao enviar: ' + (res.message || 'erro desconhecido'));
+    }
+  }catch(err){
+    await addToOutbox({type: 'diario', payload, createdAt: new Date().toISOString()});
+    await updateOutboxBadge();
+    $('btn-submit-diario').disabled = false;
+    showDiarioMsg('warn', 'Sem conexão agora — o diário foi salvo neste aparelho e será enviado automaticamente quando a internet voltar.');
+    finish();
+  }
+};
+
+async function loadDiarioHist(){
+  let obra = $('d-obra').value;
+  if(!obra){ $('diario-hist').innerHTML = '<p class="muted">Escolha a obra para ver os diários enviados.</p>'; return; }
+  if(!navigator.onLine){ $('diario-hist').innerHTML = '<p class="muted">Sem conexão — conecte à internet para ver os diários enviados.</p>'; return; }
+  $('diario-hist').innerHTML = '<p class="muted">Carregando...</p>';
+  try{
+    let res = await postToServer('listDiarios', {obra});
+    if(!res.success){ $('diario-hist').innerHTML = '<p class="muted">Erro: '+esc(res.message||'')+'</p>'; return; }
+    diarioHistCache = res.diarios || [];
+    if(obra === $('d-obra').value){
+      let all = {}; try{ all = JSON.parse(localStorage.getItem(K_DIARIO_RASCUNHO) || '{}'); }catch(e){}
+      if(!all[diarioKey()]) loadDiarioRascunho();
+    }
+    let list = diarioHistCache.slice(0, 10);
+    $('diario-hist').innerHTML = list.length ? list.map(d =>
+      '<div class="hist-item"><strong>'+esc(d.date.split('-').reverse().join('/'))+'</strong> — '+esc(d.condicao||'')+' · '+esc(d.qtdEquipe)+' na equipe · '+esc(d.fotos.length)+' foto(s)<br><span class="muted">'+esc(String(d.atividades||'').slice(0,140))+'</span></div>'
+    ).join('') : '<p class="muted">Nenhum diário enviado ainda para esta obra.</p>';
+  }catch(err){
+    $('diario-hist').innerHTML = '<p class="muted">Erro de conexão: '+esc(err.message)+'</p>';
+  }
+}
+
+// ===================================================================
 // Acessibilidade por voz — para quem tem dificuldade de leitura/escrita.
 // Funciona melhor no Chrome para Android; em navegadores sem suporte,
 // os botões de microfone/ouvir ficam escondidos automaticamente.
@@ -881,6 +1169,44 @@ $('mic-funcionario').onclick = () => micButtonAction($('mic-funcionario'), async
   }
 });
 
+$('btn-speak-diario').onclick = () => {
+  speakText('Confira a data e escolha a obra. Escolha como estava o tempo de manhã e de tarde. Marque quem trabalhou na obra hoje. '
+    + 'Depois toque no microfone ao lado de Atividades executadas e fale o que foi feito hoje. Se aconteceu algum problema, fale no microfone de Ocorrências. '
+    + 'Tire as fotos do serviço e toque em Enviar diário.');
+};
+$('mic-d-obra').onclick = () => micButtonAction($('mic-d-obra'), async transcript => {
+  let match = findBestMatch(transcript, WORKS, w => w.name);
+  if(match){
+    $('d-obra').value = match.name;
+    localStorage.setItem('ponto_last_diario_obra_v1', match.name);
+    loadDiarioRascunho(); loadDiarioHist();
+    speakText('Obra selecionada: ' + match.name);
+  }else{
+    speakText('Não encontrei essa obra na lista. Tente falar o nome de novo, ou escolha manualmente.');
+  }
+});
+$('mic-d-funcionario').onclick = () => micButtonAction($('mic-d-funcionario'), async transcript => {
+  let match = findBestMatch(transcript, EMPLOYEES, e => e.name);
+  let input = match && [...document.querySelectorAll('#d-employee-checks input')].find(x => x.value === match.id);
+  if(input){
+    input.checked = !input.checked;
+    saveDiarioRascunho();
+    speakText((input.checked ? 'Marcado: ' : 'Desmarcado: ') + match.name);
+  }else{
+    speakText('Não encontrei esse funcionário na lista. Tente falar o nome completo.');
+  }
+});
+// Microfones dos campos de texto: o que for falado é ACRESCENTADO ao que já está escrito.
+document.querySelectorAll('[data-mic-for]').forEach(btn => btn.onclick = () => micButtonAction(btn, async transcript => {
+  let el = $(btn.dataset.micFor);
+  let t = transcript.trim();
+  if(!t) return;
+  t = t.charAt(0).toUpperCase() + t.slice(1);
+  el.value = el.value.trim() ? (el.value.trim() + (el.tagName === 'TEXTAREA' ? '\n' : '; ') + t) : t;
+  saveDiarioRascunho();
+  speakText('Anotado.');
+}));
+
 // Esconde os botões de voz automaticamente se o navegador não suportar.
 if(!speechRecognitionSupported()){
   document.querySelectorAll('.mic-btn').forEach(b => b.style.display = 'none');
@@ -897,7 +1223,7 @@ if('serviceWorker' in navigator){
 }
 updateConnStatus();
 loadSession();
-if(navigator.onLine) loadMasterData();
+if(navigator.onLine) loadMasterData().then(ok => { if(ok && session && session.nome) refreshListsKeepingSelection(); });
 </script>
 </body>
 </html>
