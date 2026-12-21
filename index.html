@@ -75,6 +75,9 @@ textarea:focus{outline:3px solid #bfdbfe;border-color:var(--brand)}
 .fotos-grid img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;border:1px solid var(--line);display:block}
 .fotos-grid button{position:absolute;top:4px;right:4px;width:26px;height:26px;padding:0;border:0;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;font-weight:800;line-height:26px}
 .hist-item{padding:10px 12px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;font-size:13px}
+.btn-nova-obra{margin:-6px 0 14px;padding:10px;font-size:14px}
+.modal-bg{position:fixed;inset:0;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50}
+.modal-bg .card{width:100%;max-width:460px;margin:0}
 </style>
 </head>
 <body>
@@ -109,6 +112,7 @@ textarea:focus{outline:3px solid #bfdbfe;border-color:var(--brand)}
     <h2>Novo registro</h2>
     <div class="actions" style="margin-top:0"><button class="speak-btn" id="btn-speak-registro" type="button">🔊 Ouvir o que preencher</button></div>
     <div class="field-with-mic" style="margin-top:14px" id="obra-field"><div class="field"><label>Obra / canteiro</label><select id="obra"></select></div><button class="mic-btn icon-only" id="mic-obra" type="button">🎤</button></div>
+    <button class="secondary btn-nova-obra" id="btn-nova-obra" type="button">+ Nova obra / frente</button>
     <div class="field"><label>Tipo</label>
       <select id="tipo">
         <option>Entrada</option>
@@ -163,6 +167,7 @@ textarea:focus{outline:3px solid #bfdbfe;border-color:var(--brand)}
       </div>
     </div>
     <div class="field-with-mic"><div class="field"><label>Obra / canteiro</label><select id="d-obra"></select></div><button class="mic-btn icon-only" id="mic-d-obra" type="button">🎤</button></div>
+    <button class="secondary btn-nova-obra" id="btn-d-nova-obra" type="button">+ Nova obra / frente</button>
     <div class="two-cols">
       <div class="field"><label>Tempo — manhã</label>
         <select id="d-clima-manha"><option>Bom</option><option>Nublado</option><option>Chuva fraca</option><option>Chuva forte</option></select>
@@ -239,6 +244,17 @@ textarea:focus{outline:3px solid #bfdbfe;border-color:var(--brand)}
 </section>
 
 </main>
+<div class="modal-bg hidden" id="nova-obra-modal">
+  <div class="card">
+    <h2>Nova obra / frente</h2>
+    <p class="muted">Use só se a obra ou frente de trabalho ainda não aparece na lista. Ela fica disponível na hora neste celular e vai para o escritório.</p>
+    <div class="field-with-mic" style="margin-top:12px"><div class="field"><label>Nome da obra / frente</label><input id="nova-obra-nome" placeholder="Ex.: Residencial Atlântico - Bloco B" maxlength="80"></div><button class="mic-btn icon-only" id="mic-nova-obra" type="button">🎤</button></div>
+    <div class="field"><label>Município (opcional)</label><select id="nova-obra-cidade"></select></div>
+    <div class="field hidden" id="nova-obra-cidade-outro-wrap"><label>Nome do município</label><input id="nova-obra-cidade-outro" placeholder="Digite o município"></div>
+    <div id="nova-obra-msg"></div>
+    <div class="actions"><button class="secondary" id="nova-obra-cancelar" type="button">Cancelar</button><button class="primary" id="nova-obra-salvar" type="button">Salvar obra</button></div>
+  </div>
+</div>
 <script>
 // ===================================================================
 // CONFIGURAÇÃO — troque pela URL do seu Web App antes de publicar
@@ -248,6 +264,9 @@ const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzcsCiptF_RCcqg
 
 const K_SESSION = 'ponto_encarregado_session_v1';
 const K_MASTERDATA = 'ponto_encarregado_masterdata_v1';
+// Obras criadas neste celular que ainda não chegaram ao servidor (ficam na lista mesmo
+// quando a lista nova do servidor é baixada, até o envio dar certo).
+const K_OBRAS_LOCAIS = 'ponto_obras_locais_pendentes_v1';
 const DB_NAME = 'ponto_encarregado_db';
 const DB_VERSION = 1;
 const STORE_OUTBOX = 'outbox';
@@ -360,7 +379,7 @@ async function loadMasterData(){
     let json = await res.json();
     if(json.success){
       EMPLOYEES = json.employees || [];
-      WORKS = json.works || [];
+      WORKS = mergeObrasLocais(json.works || []);
       localStorage.setItem(K_MASTERDATA, JSON.stringify({employees: EMPLOYEES, works: WORKS, updatedAt: new Date().toISOString()}));
       return true;
     }
@@ -472,6 +491,7 @@ function updateTipoUI(){
   // A obra só é perguntada na Entrada — nos demais tipos do mesmo dia (Saída, almoço)
   // usa automaticamente a mesma obra já selecionada, sem precisar escolher de novo.
   $('obra-field').classList.toggle('hidden', t !== 'Entrada');
+  $('btn-nova-obra').classList.toggle('hidden', t !== 'Entrada');
 }
 
 $('btn-check-all').onclick = () => document.querySelectorAll('#employee-checks input').forEach(x => x.checked = true);
@@ -637,10 +657,12 @@ async function trySync(){
     let items = await getOutbox();
     for(let item of items){
       try{
-        let action = item.type === 'signature' ? 'submitSignature' : item.type === 'diario' ? 'submitDiario' : 'registroEncarregado';
+        let action = item.type === 'signature' ? 'submitSignature' : item.type === 'diario' ? 'submitDiario' : item.type === 'obra' ? 'addObra' : 'registroEncarregado';
         let res = await postToServer(action, item.payload);
-        if(res.success){
+        // Obra só sai da fila se o servidor confirmar que gravou (obraAdded).
+        if(res.success && (item.type !== 'obra' || res.obraAdded)){
           await removeFromOutbox(item.id);
+          if(item.type === 'obra') removeObraLocal(item.payload.name);
         }
       }catch(e){
         break; // ainda sem conexão de verdade — para e tenta de novo mais tarde
@@ -1141,7 +1163,7 @@ $('mic-pin').onclick = () => micButtonAction($('mic-pin'), async transcript => {
 });
 
 $('btn-speak-registro').onclick = () => {
-  let msg = 'Escolha a obra falando no microfone ao lado de Obra. Escolha o tipo de registro na lista: Entrada, Saída, Falta, Atestado ou Declaração. '
+  let msg = 'Escolha a obra falando no microfone ao lado de Obra. Se a obra não estiver na lista, toque em Nova obra e diga o nome dela. Escolha o tipo de registro na lista: Entrada, Saída, Falta, Atestado ou Declaração. '
     + 'Depois toque no microfone Falar Nome para marcar cada funcionário presente, um de cada vez. '
     + 'Depois toque em Enviar Registro.';
   speakText(msg);
@@ -1214,6 +1236,109 @@ if(!speechRecognitionSupported()){
 if(!ttsSupported()){
   document.querySelectorAll('.speak-btn').forEach(b => b.style.display = 'none');
 }
+
+// ===================================================================
+// Nova obra / frente criada pelo encarregado
+// ===================================================================
+const MUNICIPIOS_SC = ['Florianópolis','São José','Balneário Piçarras','Barra Velha','Balneário Barra do Sul','Araquari','Luiz Alves','Palhoça','Santo Amaro da Imperatriz','Imbituba','Outro'];
+let novaObraDestino = 'obra';
+
+function getObrasLocais(){
+  try{ return JSON.parse(localStorage.getItem(K_OBRAS_LOCAIS) || '[]'); }catch(e){ return []; }
+}
+function removeObraLocal(name){
+  localStorage.setItem(K_OBRAS_LOCAIS, JSON.stringify(getObrasLocais().filter(w => normalizeText(w.name) !== normalizeText(name))));
+}
+function sortWorks(list){
+  return list.slice().sort((a,b) => String(a.name).localeCompare(String(b.name), 'pt-BR', {sensitivity:'base'}));
+}
+function mergeObrasLocais(list){
+  let out = list.slice();
+  getObrasLocais().forEach(w => { if(!out.some(x => normalizeText(x.name) === normalizeText(w.name))) out.push(w); });
+  return sortWorks(out);
+}
+
+function openNovaObra(destino){
+  novaObraDestino = destino;
+  $('nova-obra-nome').value = '';
+  $('nova-obra-cidade').innerHTML = '<option value="">Não informado</option>' + MUNICIPIOS_SC.map(c => '<option>'+esc(c)+'</option>').join('');
+  $('nova-obra-cidade-outro').value = '';
+  $('nova-obra-cidade-outro-wrap').classList.add('hidden');
+  $('nova-obra-msg').innerHTML = '';
+  $('nova-obra-salvar').disabled = false;
+  $('nova-obra-modal').classList.remove('hidden');
+  setTimeout(() => $('nova-obra-nome').focus(), 50);
+}
+function closeNovaObra(){ $('nova-obra-modal').classList.add('hidden'); }
+
+function selecionarObra(name){
+  if(novaObraDestino === 'd-obra'){
+    $('d-obra').value = name;
+    localStorage.setItem('ponto_last_diario_obra_v1', name);
+    loadDiarioRascunho(); loadDiarioHist();
+  }else{
+    $('obra').value = name;
+    localStorage.setItem('ponto_last_obra_v1', name);
+  }
+}
+
+$('btn-nova-obra').onclick = () => openNovaObra('obra');
+$('btn-d-nova-obra').onclick = () => openNovaObra('d-obra');
+$('nova-obra-cancelar').onclick = closeNovaObra;
+$('nova-obra-modal').onclick = e => { if(e.target === $('nova-obra-modal')) closeNovaObra(); };
+$('nova-obra-cidade').onchange = () => $('nova-obra-cidade-outro-wrap').classList.toggle('hidden', $('nova-obra-cidade').value !== 'Outro');
+$('mic-nova-obra').onclick = () => micButtonAction($('mic-nova-obra'), async transcript => {
+  let t = transcript.trim();
+  $('nova-obra-nome').value = t.charAt(0).toUpperCase() + t.slice(1);
+  speakText('Nome da obra: ' + t + '. Se estiver certo, toque em Salvar obra.');
+});
+
+$('nova-obra-salvar').onclick = async () => {
+  let name = $('nova-obra-nome').value.trim().replace(/\s+/g, ' ');
+  let cityRaw = $('nova-obra-cidade').value;
+  let city = cityRaw === 'Outro' ? $('nova-obra-cidade-outro').value.trim() : cityRaw;
+  if(name.length < 3){ $('nova-obra-msg').innerHTML = '<div class="note err">Digite o nome da obra (pelo menos 3 letras).</div>'; return; }
+  let existente = WORKS.find(w => normalizeText(w.name) === normalizeText(name));
+  if(existente){
+    selecionarObra(existente.name);
+    closeNovaObra();
+    speakText('Essa obra já estava na lista e foi selecionada: ' + existente.name);
+    return;
+  }
+  $('nova-obra-salvar').disabled = true;
+  $('nova-obra-msg').innerHTML = '<div class="note"><span class="spinner" style="border-top-color:#1e40af;border-color:#1e40af transparent transparent transparent"></span>Salvando...</div>';
+  let payload = {name, city, encarregado: session ? session.nome : ''};
+  let enviada = false;
+  try{
+    if(!navigator.onLine) throw new Error('offline');
+    let res = await postToServer('addObra', payload);
+    if(res.success && res.obraAdded){ enviada = true; if(res.name) name = res.name; }
+    else if(!res.success && res.message){
+      $('nova-obra-salvar').disabled = false;
+      $('nova-obra-msg').innerHTML = '<div class="note err">'+esc(res.message)+'</div>';
+      return;
+    }
+  }catch(e){ /* sem internet — guarda e envia depois */ }
+  if(!enviada){
+    let locais = getObrasLocais();
+    locais.push({name, city});
+    localStorage.setItem(K_OBRAS_LOCAIS, JSON.stringify(locais));
+    await addToOutbox({type: 'obra', payload, createdAt: new Date().toISOString()});
+    await updateOutboxBadge();
+  }
+  if(!WORKS.some(w => normalizeText(w.name) === normalizeText(name))) WORKS.push({name, city});
+  WORKS = sortWorks(WORKS);
+  try{
+    let cached = JSON.parse(localStorage.getItem(K_MASTERDATA) || 'null') || {employees: EMPLOYEES};
+    cached.works = WORKS;
+    localStorage.setItem(K_MASTERDATA, JSON.stringify(cached));
+  }catch(e){}
+  refreshListsKeepingSelection();
+  selecionarObra(name);
+  closeNovaObra();
+  let msg = enviada ? 'Obra ' + esc(name) + ' criada e selecionada.' : 'Sem conexão agora. A obra ' + esc(name) + ' foi criada neste celular e será enviada ao escritório quando a internet voltar.';
+  if(novaObraDestino === 'd-obra') showDiarioMsg(enviada ? 'ok' : 'warn', msg); else showSubmitMsg(enviada ? 'ok' : 'warn', msg);
+};
 
 // ===================================================================
 // Inicialização
