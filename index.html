@@ -87,6 +87,11 @@ textarea:focus{outline:3px solid #bfdbfe;border-color:var(--brand)}
 .med-resumo{margin-top:12px;border:1px solid #bfdbfe;background:#eff6ff;border-radius:10px;padding:10px 12px;font-size:13px}
 .med-resumo div{padding:6px 0;border-bottom:1px solid #dbeafe}
 .med-resumo div:last-child{border-bottom:0}
+#foto-med-modal{align-items:flex-start;overflow:auto}
+#foto-med-modal .card{max-width:640px}
+#fm-canvas{width:100%;display:block;border-radius:10px;border:1px solid var(--line);touch-action:none;background:#0f172a;margin-top:10px}
+.fm-passo{font-weight:800;color:#1d4ed8;margin-top:8px;min-height:6em}
+.fm-result{margin-top:10px;padding:12px;border-radius:10px;background:#f0fdf4;color:#15803d;font-weight:800;font-size:16px;text-align:center}
 .modal-bg{position:fixed;inset:0;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50}
 .modal-bg .card{width:100%;max-width:460px;margin:0}
 </style>
@@ -207,7 +212,7 @@ textarea:focus{outline:3px solid #bfdbfe;border-color:var(--brand)}
     <h2>Medições do serviço (m²)</h2>
     <p class="muted">Opcional. Anote as medidas do que foi feito hoje — ex.: chapisco do muro, 2 m × 5 m. O app calcula os m² do dia e soma com os dias anteriores da mesma obra.</p>
     <div id="d-medicoes" style="margin-top:12px"></div>
-    <button class="secondary" id="d-add-medicao" type="button">+ Adicionar medida</button>
+    <div class="actions" style="margin-top:0"><button class="secondary" id="d-add-medicao" type="button">+ Adicionar medida</button><button class="secondary" id="d-medir-foto" type="button">📷 Medir pela foto</button></div>
     <div id="d-medicoes-resumo"></div>
     <datalist id="d-servicos-list"></datalist>
   </div>
@@ -264,6 +269,26 @@ textarea:focus{outline:3px solid #bfdbfe;border-color:var(--brand)}
 </section>
 
 </main>
+<div class="modal-bg hidden" id="foto-med-modal">
+  <div class="card">
+    <h2>Medir pela foto</h2>
+    <p class="muted">A foto serve só para medir: ela não é salva nem enviada. Para ficar certo, tire a foto <strong>de frente</strong> para o serviço, com a referência na mesma parede.</p>
+    <div class="actions"><button class="speak-btn" id="fm-ouvir" type="button">🔊 Ouvir como fazer</button></div>
+    <div id="fm-etapa-foto" style="margin-top:12px">
+      <label>1. Tire a foto</label>
+      <input id="fm-foto" type="file" accept="image/*" capture="environment">
+    </div>
+    <div id="fm-etapa-marcar" class="hidden">
+      <div class="fm-passo" id="fm-passo"></div>
+      <div class="field hidden" id="fm-ref-wrap" style="margin-top:8px"><label>Tamanho real da referência (m)</label><input id="fm-ref" inputmode="decimal" placeholder="Ex.: 2 (altura do muro) ou 1 (trena)"></div>
+      <canvas id="fm-canvas"></canvas>
+      <div class="actions"><button class="secondary" id="fm-desfazer" type="button">↩ Desfazer ponto</button><button class="secondary" id="fm-trocar" type="button">📷 Outra foto</button></div>
+      <div id="fm-result"></div>
+    </div>
+    <div id="fm-msg"></div>
+    <div class="actions"><button class="secondary" id="fm-cancelar" type="button">Cancelar</button><button class="primary" id="fm-avancar" type="button" disabled>Continuar</button></div>
+  </div>
+</div>
 <div class="modal-bg hidden" id="nova-obra-modal">
   <div class="card">
     <h2>Nova obra / frente</h2>
@@ -908,7 +933,7 @@ function renderDiarioMedicoes(){
     + '<div class="med-dims"><div><label>Comprimento (m)</label><input inputmode="decimal" data-med="comp" data-i="'+i+'" value="'+esc(m.comp||'')+'" placeholder="5"></div><span>×</span>'
     + '<div><label>Altura / largura (m)</label><input inputmode="decimal" data-med="alt" data-i="'+i+'" value="'+esc(m.alt||'')+'" placeholder="2"></div><span>×</span>'
     + '<div><label>Vezes</label><input inputmode="numeric" data-med="qtd" data-i="'+i+'" value="'+esc(m.qtd ?? '1')+'"></div></div>'
-    + '<div class="med-foot"><strong id="d-med-area-'+i+'">= '+fmtM2(medArea(m))+'</strong><button class="secondary" type="button" data-med-rm="'+i+'">Remover</button></div>'
+    + '<div class="med-foot"><strong id="d-med-area-'+i+'">= '+fmtM2(medArea(m))+'</strong><span style="display:flex;gap:6px"><button class="secondary" type="button" data-med-foto="'+i+'">📷 Foto</button><button class="secondary" type="button" data-med-rm="'+i+'">Remover</button></span></div>'
     + '</div>').join('');
   document.querySelectorAll('[data-med]').forEach(inp => inp.addEventListener('input', () => {
     let m = diarioMedicoes[Number(inp.dataset.i)]; if(!m) return;
@@ -917,6 +942,7 @@ function renderDiarioMedicoes(){
     renderMedicoesResumo();
     saveDiarioRascunho();
   }));
+  document.querySelectorAll('[data-med-foto]').forEach(b => b.onclick = () => fmAbrir(Number(b.dataset.medFoto)));
   document.querySelectorAll('[data-med-rm]').forEach(b => b.onclick = () => {
     diarioMedicoes.splice(Number(b.dataset.medRm), 1);
     renderDiarioMedicoes(); saveDiarioRascunho();
@@ -953,6 +979,190 @@ $('d-add-medicao').onclick = () => {
   let inputs = document.querySelectorAll('#d-medicoes .medicao:last-child [data-med]');
   if(inputs.length) (last ? inputs[2] : inputs[0]).focus();
 };
+
+// ---- Medir pela foto ----
+// O encarregado marca 2 pontos de uma medida conhecida (referência) e os 4
+// cantos da área feita. A escala (metros por pixel) vem da referência. A foto
+// fica só na memória enquanto a tela está aberta: não é salva nem enviada.
+const K_MED_REF = 'ponto_med_ref_v1';
+let fm = null; // {idx, img, canvas, ctx, etapa:'ref'|'area', ref:[], area:[], drag, mediu}
+function fmDist(a,b){ return Math.hypot(a.x-b.x, a.y-b.y); }
+function fmOrdenar(pts){
+  let cx = pts.reduce((a,p) => a+p.x, 0)/pts.length, cy = pts.reduce((a,p) => a+p.y, 0)/pts.length;
+  return pts.slice().sort((a,b) => Math.atan2(a.y-cy, a.x-cx) - Math.atan2(b.y-cy, b.x-cx));
+}
+function fmMedidas(){
+  if(!fm || fm.ref.length < 2 || fm.area.length < 4) return null;
+  let refM = medNum($('fm-ref').value), refPx = fmDist(fm.ref[0], fm.ref[1]);
+  if(!(refM > 0) || refPx < 5) return null;
+  let k = refM / refPx, p = fmOrdenar(fm.area);
+  let e = [0,1,2,3].map(i => ({a: p[i], b: p[(i+1)%4]}));
+  let horiz = e => Math.abs(e.b.x - e.a.x) >= Math.abs(e.b.y - e.a.y);
+  // os lados 0 e 2 sao opostos, assim como 1 e 3: o par mais "deitado" e o comprimento
+  let parA = (fmDist(e[0].a,e[0].b) + fmDist(e[2].a,e[2].b))/2, parB = (fmDist(e[1].a,e[1].b) + fmDist(e[3].a,e[3].b))/2;
+  let aHoriz = (horiz(e[0]) ? 1 : 0) + (horiz(e[2]) ? 1 : 0) >= (horiz(e[1]) ? 1 : 0) + (horiz(e[3]) ? 1 : 0);
+  let comp = Math.round((aHoriz ? parA : parB) * k * 100)/100, alt = Math.round((aHoriz ? parB : parA) * k * 100)/100;
+  return {comp, alt};
+}
+function fmPassoTexto(){
+  if(fm.etapa === 'ref'){
+    return fm.ref.length < 2
+      ? '2. Toque nas DUAS PONTAS de algo que você sabe o tamanho (ex.: a altura do muro, ou uma trena de 1 m encostada na parede). Faltam ' + (2 - fm.ref.length) + '.'
+      : '2. Confira os pontos (arraste para ajustar) e escreva o tamanho real em metros.';
+  }
+  return fm.area.length < 4
+    ? '3. Toque nos 4 CANTOS da área que foi feita. Faltam ' + (4 - fm.area.length) + '.'
+    : '3. Confira os cantos (arraste para ajustar).';
+}
+function fmDesenhar(loupe){
+  if(!fm || !fm.img) return;
+  let {ctx, canvas} = fm, W = canvas.width, cssW = canvas.getBoundingClientRect().width, esc2 = cssW ? W / cssW : 1;
+  ctx.drawImage(fm.img, 0, 0, W, canvas.height);
+  let lw = 3*esc2, r = 9*esc2;
+  let ponto = (p, cor, txt) => {
+    ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI*2); ctx.fillStyle = cor; ctx.fill();
+    ctx.lineWidth = 2*esc2; ctx.strokeStyle = '#fff'; ctx.stroke();
+    if(txt){ ctx.fillStyle = '#fff'; ctx.font = 'bold ' + Math.round(11*esc2) + 'px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(txt, p.x, p.y); }
+  };
+  if(fm.area.length){
+    let p = fm.area.length === 4 ? fmOrdenar(fm.area) : fm.area;
+    ctx.beginPath(); p.forEach((q,i) => i ? ctx.lineTo(q.x,q.y) : ctx.moveTo(q.x,q.y));
+    if(p.length === 4){ ctx.closePath(); ctx.fillStyle = 'rgba(37,99,235,.28)'; ctx.fill(); }
+    ctx.lineWidth = lw; ctx.strokeStyle = '#2563eb'; ctx.stroke();
+  }
+  if(fm.ref.length){
+    ctx.beginPath(); ctx.moveTo(fm.ref[0].x, fm.ref[0].y); if(fm.ref[1]) ctx.lineTo(fm.ref[1].x, fm.ref[1].y);
+    ctx.lineWidth = lw; ctx.strokeStyle = '#f59e0b'; ctx.setLineDash([10*esc2, 6*esc2]); ctx.stroke(); ctx.setLineDash([]);
+    if(fm.ref[1] && medNum($('fm-ref').value) > 0){
+      let mx = (fm.ref[0].x+fm.ref[1].x)/2, my = (fm.ref[0].y+fm.ref[1].y)/2;
+      ctx.font = 'bold ' + Math.round(14*esc2) + 'px Arial'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      let t = ' ' + fmtMedBR(medNum($('fm-ref').value)) + ' m ';
+      ctx.fillStyle = 'rgba(0,0,0,.65)'; ctx.fillRect(mx + 12*esc2, my - 11*esc2, ctx.measureText(t).width, 22*esc2);
+      ctx.fillStyle = '#fbbf24'; ctx.fillText(t, mx + 12*esc2, my);
+    }
+  }
+  fm.ref.forEach(p => ponto(p, '#f59e0b', ''));
+  fm.area.forEach((p,i) => ponto(p, '#2563eb', String(i+1)));
+  // lupa: mostra ampliado o ponto que está sendo arrastado, longe do dedo
+  if(loupe){
+    let R = 70*esc2, z = 2.5, cx = loupe.x < W/2 ? W - R - 10*esc2 : R + 10*esc2, cy = R + 10*esc2;
+    ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI*2); ctx.clip();
+    ctx.drawImage(fm.canvasBase, loupe.x - R/z, loupe.y - R/z, 2*R/z, 2*R/z, cx - R, cy - R, 2*R, 2*R);
+    ctx.restore();
+    ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI*2); ctx.lineWidth = 3*esc2; ctx.strokeStyle = '#fff'; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx - 14*esc2, cy); ctx.lineTo(cx + 14*esc2, cy); ctx.moveTo(cx, cy - 14*esc2); ctx.lineTo(cx, cy + 14*esc2);
+    ctx.lineWidth = 2*esc2; ctx.strokeStyle = '#ef4444'; ctx.stroke();
+  }
+}
+function fmtMedBR(n){ return (Number(n)||0).toLocaleString('pt-BR', {maximumFractionDigits: 2}); }
+function fmAtualizar(){
+  if(!fm) return;
+  $('fm-passo').textContent = fmPassoTexto();
+  $('fm-ref-wrap').classList.toggle('hidden', fm.etapa !== 'ref');
+  let pronto = fm.etapa === 'ref' ? (fm.ref.length === 2 && medNum($('fm-ref').value) > 0) : !!fmMedidas();
+  $('fm-avancar').disabled = !pronto;
+  $('fm-avancar').textContent = fm.etapa === 'ref' ? 'Continuar' : 'Usar estas medidas';
+  let m = fm.etapa === 'area' ? fmMedidas() : null;
+  $('fm-result').innerHTML = m ? '<div class="fm-result">' + fmtMedBR(m.comp) + ' m × ' + fmtMedBR(m.alt) + ' m = ' + fmtM2(m.comp*m.alt) + '</div>' : '';
+  fmDesenhar();
+}
+function fmAbrir(idx){
+  fm = {idx, img: null, etapa: 'ref', ref: [], area: [], drag: null};
+  $('fm-foto').value = '';
+  $('fm-ref').value = localStorage.getItem(K_MED_REF) || '';
+  $('fm-etapa-foto').classList.remove('hidden');
+  $('fm-etapa-marcar').classList.add('hidden');
+  $('fm-msg').innerHTML = ''; $('fm-result').innerHTML = '';
+  $('fm-avancar').disabled = true; $('fm-avancar').textContent = 'Continuar';
+  $('foto-med-modal').classList.remove('hidden');
+}
+function fmFechar(){
+  // descarta a foto da memória
+  if(fm && fm.url) URL.revokeObjectURL(fm.url);
+  fm = null;
+  let c = $('fm-canvas'); c.width = 0; c.height = 0;
+  $('fm-foto').value = '';
+  $('foto-med-modal').classList.add('hidden');
+}
+$('fm-foto').onchange = e => {
+  let file = e.target.files[0]; if(!file || !fm) return;
+  if(fm.url) URL.revokeObjectURL(fm.url);
+  fm.url = URL.createObjectURL(file);
+  let img = new Image();
+  img.onload = () => {
+    let max = 1600, s = Math.min(1, max / Math.max(img.width, img.height));
+    let c = $('fm-canvas'); c.width = Math.round(img.width*s); c.height = Math.round(img.height*s);
+    // copia reduzida (usada também pela lupa); a foto original sai da memória
+    let base = document.createElement('canvas'); base.width = c.width; base.height = c.height;
+    base.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    URL.revokeObjectURL(fm.url); fm.url = null;
+    Object.assign(fm, {img: base, canvasBase: base, canvas: c, ctx: c.getContext('2d'), etapa: 'ref', ref: [], area: []});
+    $('fm-etapa-foto').classList.add('hidden');
+    $('fm-etapa-marcar').classList.remove('hidden');
+    fmAtualizar();
+  };
+  img.onerror = () => { $('fm-msg').innerHTML = '<div class="note err">Não consegui abrir a foto. Tente de novo.</div>'; };
+  img.src = fm.url;
+};
+function fmPos(ev){
+  let r = fm.canvas.getBoundingClientRect();
+  return {x: (ev.clientX - r.left) * fm.canvas.width / r.width, y: (ev.clientY - r.top) * fm.canvas.height / r.height};
+}
+$('fm-canvas').addEventListener('pointerdown', ev => {
+  if(!fm || !fm.img) return;
+  ev.preventDefault();
+  let p = fmPos(ev), raio = 28 * fm.canvas.width / fm.canvas.getBoundingClientRect().width;
+  let lista = fm.etapa === 'ref' ? fm.ref : fm.area, max = fm.etapa === 'ref' ? 2 : 4;
+  let perto = lista.map((q,i) => ({i, d: fmDist(p,q)})).filter(o => o.d < raio).sort((a,b) => a.d - b.d)[0];
+  if(perto) fm.drag = {lista, i: perto.i};
+  else if(lista.length < max){ lista.push(p); fm.drag = {lista, i: lista.length - 1}; }
+  else return;
+  fm.canvas.setPointerCapture(ev.pointerId);
+  fmAtualizar(); fmDesenhar(fm.drag.lista[fm.drag.i]);
+});
+$('fm-canvas').addEventListener('pointermove', ev => {
+  if(!fm || !fm.drag) return;
+  ev.preventDefault();
+  let p = fmPos(ev);
+  p.x = Math.max(0, Math.min(fm.canvas.width, p.x)); p.y = Math.max(0, Math.min(fm.canvas.height, p.y));
+  fm.drag.lista[fm.drag.i] = p;
+  fmAtualizar(); fmDesenhar(p);
+});
+['pointerup','pointercancel'].forEach(t => $('fm-canvas').addEventListener(t, () => { if(fm && fm.drag){ fm.drag = null; fmAtualizar(); } }));
+$('fm-ref').addEventListener('input', fmAtualizar);
+$('fm-desfazer').onclick = () => {
+  if(!fm) return;
+  if(fm.etapa === 'area' && fm.area.length) fm.area.pop();
+  else if(fm.etapa === 'area'){ fm.etapa = 'ref'; }
+  else fm.ref.pop();
+  fmAtualizar();
+};
+$('fm-trocar').onclick = () => { if(!fm) return; let idx = fm.idx; fmFechar(); fmAbrir(idx); $('fm-foto').click(); };
+$('fm-cancelar').onclick = fmFechar;
+$('fm-avancar').onclick = () => {
+  if(!fm) return;
+  if(fm.etapa === 'ref'){
+    localStorage.setItem(K_MED_REF, $('fm-ref').value.trim());
+    fm.etapa = 'area'; fmAtualizar();
+    if(speechSupported()) speakText('Agora toque nos quatro cantos da área que foi feita.');
+    return;
+  }
+  let m = fmMedidas(); if(!m) return;
+  let alvo = diarioMedicoes[fm.idx];
+  if(!alvo){
+    let last = diarioMedicoes[diarioMedicoes.length - 1];
+    alvo = {servico: last ? last.servico : '', local: last ? last.local : '', qtd: '1'};
+    diarioMedicoes.push(alvo);
+  }
+  alvo.comp = String(m.comp).replace('.', ','); alvo.alt = String(m.alt).replace('.', ','); alvo.qtd = alvo.qtd || '1';
+  fmFechar();
+  renderDiarioMedicoes(); saveDiarioRascunho();
+  if(speechSupported()) speakText('Medida anotada: ' + fmtMedBR(m.comp) + ' por ' + fmtMedBR(m.alt) + ' metros. Confira o nome do serviço.');
+};
+$('fm-ouvir').onclick = () => speakText('Tire uma foto bem de frente para o serviço. Depois toque nas duas pontas de alguma coisa que você sabe o tamanho, '
+  + 'como a altura do muro ou uma trena de um metro encostada na parede, e escreva esse tamanho em metros. '
+  + 'Em seguida toque nos quatro cantos da área que foi feita. Dá para arrastar os pontos para acertar. A foto não é guardada.');
+$('d-medir-foto').onclick = () => fmAbrir(-1);
 
 function initDiario(){
   $('d-obra').innerHTML = '<option value="">Selecione a obra</option>' + WORKS.map(w => '<option>'+esc(w.name)+'</option>').join('');
