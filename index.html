@@ -76,6 +76,17 @@ textarea:focus{outline:3px solid #bfdbfe;border-color:var(--brand)}
 .fotos-grid button{position:absolute;top:4px;right:4px;width:26px;height:26px;padding:0;border:0;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;font-weight:800;line-height:26px}
 .hist-item{padding:10px 12px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;font-size:13px}
 .btn-nova-obra{margin:-6px 0 14px;padding:10px;font-size:14px}
+.medicao{border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px;background:#f8fafc}
+.medicao .field{margin-bottom:10px}
+.med-dims{display:grid;grid-template-columns:1fr auto 1fr auto 64px;gap:6px;align-items:end}
+.med-dims span{font-weight:800;color:var(--muted);padding-bottom:12px}
+.med-dims label{font-size:12px}
+.med-foot{display:flex;justify-content:space-between;align-items:center;margin-top:10px}
+.med-foot strong{font-size:16px;color:#1d4ed8}
+.med-foot button{width:auto;padding:8px 12px;font-size:13px}
+.med-resumo{margin-top:12px;border:1px solid #bfdbfe;background:#eff6ff;border-radius:10px;padding:10px 12px;font-size:13px}
+.med-resumo div{padding:6px 0;border-bottom:1px solid #dbeafe}
+.med-resumo div:last-child{border-bottom:0}
 .modal-bg{position:fixed;inset:0;background:rgba(15,23,42,.55);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50}
 .modal-bg .card{width:100%;max-width:460px;margin:0}
 </style>
@@ -190,6 +201,15 @@ textarea:focus{outline:3px solid #bfdbfe;border-color:var(--brand)}
     <div class="field"><div class="label-row"><label>Atividades executadas</label><button class="mic-btn icon-only" data-mic-for="d-atividades" type="button">🎤</button></div><textarea id="d-atividades" placeholder="Ex.: Concretagem da laje do 2º pavimento; alvenaria do bloco B"></textarea></div>
     <div class="field"><div class="label-row"><label>Ocorrências / problemas (opcional)</label><button class="mic-btn icon-only" data-mic-for="d-ocorrencias" type="button">🎤</button></div><textarea id="d-ocorrencias" placeholder="Ex.: Falta de material, visita do cliente, acidente, chuva parou o serviço às 14h"></textarea></div>
     <div class="field"><div class="label-row"><label>Materiais e equipamentos recebidos (opcional)</label><button class="mic-btn icon-only" data-mic-for="d-materiais" type="button">🎤</button></div><textarea id="d-materiais" placeholder="Ex.: 10 m³ de concreto; locação de betoneira"></textarea></div>
+  </div>
+
+  <div class="card">
+    <h2>Medições do serviço (m²)</h2>
+    <p class="muted">Opcional. Anote as medidas do que foi feito hoje — ex.: chapisco do muro, 2 m × 5 m. O app calcula os m² do dia e soma com os dias anteriores da mesma obra.</p>
+    <div id="d-medicoes" style="margin-top:12px"></div>
+    <button class="secondary" id="d-add-medicao" type="button">+ Adicionar medida</button>
+    <div id="d-medicoes-resumo"></div>
+    <datalist id="d-servicos-list"></datalist>
   </div>
 
   <div class="card">
@@ -871,6 +891,68 @@ const DIARIO_MAX_FOTOS = 8;
 let diarioFotos = []; // {base64, dataUrl}
 let diarioReady = false;
 let diarioHistCache = [];
+let diarioMedicoes = []; // {servico, local, comp, alt, qtd}
+const SERVICOS_PADRAO = ['Chapisco','Emboço','Reboco','Alvenaria','Contrapiso','Regularização','Impermeabilização','Pintura','Revestimento cerâmico','Piso','Forro','Fôrma','Laje','Grama'];
+
+// ---- Medições (m²) ----
+function medNum(v){ let n = Number(String(v ?? '').trim().replace(/\s/g,'').replace(',', '.')); return isFinite(n) ? n : 0; }
+function medArea(m){ let q = String(m.qtd ?? '').trim() === '' ? 1 : medNum(m.qtd); return Math.round(medNum(m.comp) * medNum(m.alt) * q * 100) / 100; }
+function fmtM2(n){ return (Number(n)||0).toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' m²'; }
+function medKey(m){ return normalizeText(m.servico) + '|' + normalizeText(m.local); }
+function medLabel(m){ return String(m.servico||'').trim() + (String(m.local||'').trim() ? ' — ' + String(m.local).trim() : ''); }
+function renderDiarioMedicoes(){
+  $('d-medicoes').innerHTML = diarioMedicoes.map((m,i) =>
+    '<div class="medicao">'
+    + '<div class="two-cols"><div class="field"><label>Serviço</label><input list="d-servicos-list" data-med="servico" data-i="'+i+'" value="'+esc(m.servico||'')+'" placeholder="Ex.: Chapisco"></div>'
+    + '<div class="field"><label>Local (opcional)</label><input data-med="local" data-i="'+i+'" value="'+esc(m.local||'')+'" placeholder="Ex.: Muro da frente"></div></div>'
+    + '<div class="med-dims"><div><label>Comprimento (m)</label><input inputmode="decimal" data-med="comp" data-i="'+i+'" value="'+esc(m.comp||'')+'" placeholder="5"></div><span>×</span>'
+    + '<div><label>Altura / largura (m)</label><input inputmode="decimal" data-med="alt" data-i="'+i+'" value="'+esc(m.alt||'')+'" placeholder="2"></div><span>×</span>'
+    + '<div><label>Vezes</label><input inputmode="numeric" data-med="qtd" data-i="'+i+'" value="'+esc(m.qtd ?? '1')+'"></div></div>'
+    + '<div class="med-foot"><strong id="d-med-area-'+i+'">= '+fmtM2(medArea(m))+'</strong><button class="secondary" type="button" data-med-rm="'+i+'">Remover</button></div>'
+    + '</div>').join('');
+  document.querySelectorAll('[data-med]').forEach(inp => inp.addEventListener('input', () => {
+    let m = diarioMedicoes[Number(inp.dataset.i)]; if(!m) return;
+    m[inp.dataset.med] = inp.value;
+    $('d-med-area-' + inp.dataset.i).textContent = '= ' + fmtM2(medArea(m));
+    renderMedicoesResumo();
+    saveDiarioRascunho();
+  }));
+  document.querySelectorAll('[data-med-rm]').forEach(b => b.onclick = () => {
+    diarioMedicoes.splice(Number(b.dataset.medRm), 1);
+    renderDiarioMedicoes(); saveDiarioRascunho();
+  });
+  renderMedicoesResumo();
+}
+// Resumo: m² de hoje e total acumulado na obra (diários anteriores enviados + hoje).
+function renderMedicoesResumo(){
+  let obra = $('d-obra').value, date = $('d-data').value;
+  let servicos = new Set(SERVICOS_PADRAO);
+  diarioHistCache.forEach(d => (d.medicoes||[]).forEach(m => m.servico && servicos.add(String(m.servico).trim())));
+  diarioMedicoes.forEach(m => m.servico && servicos.add(String(m.servico).trim()));
+  $('d-servicos-list').innerHTML = [...servicos].sort((a,b) => a.localeCompare(b,'pt-BR')).map(x => '<option value="'+esc(x)+'">').join('');
+  let groups = {};
+  let add = (m, field) => {
+    if(!String(m.servico||'').trim()) return;
+    let a = Number(m.area != null ? m.area : medArea(m)) || 0; if(!a) return;
+    let k = medKey(m); groups[k] = groups[k] || {label: medLabel(m), hoje: 0, antes: 0};
+    groups[k][field] += a;
+  };
+  diarioHistCache.filter(d => d.obra === obra && d.date < date).forEach(d => (d.medicoes||[]).forEach(m => add(m, 'antes')));
+  diarioMedicoes.forEach(m => add(m, 'hoje'));
+  let list = Object.values(groups).filter(g => g.hoje + g.antes > 0).sort((a,b) => a.label.localeCompare(b.label,'pt-BR'));
+  if(!list.length){ $('d-medicoes-resumo').innerHTML = ''; return; }
+  let aviso = navigator.onLine ? '' : '<p class="muted">Sem conexão: o total acumulado pode estar incompleto.</p>';
+  $('d-medicoes-resumo').innerHTML = '<div class="med-resumo"><strong>Total na obra até esta data</strong>'
+    + list.map(g => '<div><strong>'+esc(g.label)+'</strong><br>Hoje: '+fmtM2(g.hoje)+' · Acumulado: <strong>'+fmtM2(g.antes + g.hoje)+'</strong></div>').join('')
+    + '</div>' + aviso;
+}
+$('d-add-medicao').onclick = () => {
+  let last = diarioMedicoes[diarioMedicoes.length - 1];
+  diarioMedicoes.push({servico: last ? last.servico : '', local: last ? last.local : '', comp: '', alt: '', qtd: '1'});
+  renderDiarioMedicoes(); saveDiarioRascunho();
+  let inputs = document.querySelectorAll('#d-medicoes .medicao:last-child [data-med]');
+  if(inputs.length) (last ? inputs[2] : inputs[0]).focus();
+};
 
 function initDiario(){
   $('d-obra').innerHTML = '<option value="">Selecione a obra</option>' + WORKS.map(w => '<option>'+esc(w.name)+'</option>').join('');
@@ -903,6 +985,7 @@ function saveDiarioRascunho(){
   let r = {};
   diarioFieldIds().forEach(id => r[id] = $(id).value);
   r.equipe = [...document.querySelectorAll('#d-employee-checks input:checked')].map(x => x.value);
+  r.medicoes = diarioMedicoes.map(m => ({servico: m.servico||'', local: m.local||'', comp: m.comp||'', alt: m.alt||'', qtd: m.qtd ?? '1'}));
   all[diarioKey()] = r;
   // guarda só os rascunhos dos últimos 7 dias
   let limite = new Date(Date.now() - 7*86400000).toISOString().slice(0,10);
@@ -918,7 +1001,8 @@ function loadDiarioRascunho(){
   if(!r){
     let d = diarioHistCache.find(x => x.obra === $('d-obra').value && x.date === $('d-data').value);
     if(d) r = {'d-condicao': d.condicao, 'd-clima-manha': d.climaManha, 'd-clima-tarde': d.climaTarde, 'd-terceiros': d.terceiros,
-      'd-atividades': d.atividades, 'd-ocorrencias': d.ocorrencias, 'd-materiais': d.materiais, equipe: (d.equipe||[]).map(e => String(e.employeeId))};
+      'd-atividades': d.atividades, 'd-ocorrencias': d.ocorrencias, 'd-materiais': d.materiais, equipe: (d.equipe||[]).map(e => String(e.employeeId)),
+      medicoes: (d.medicoes||[]).map(m => ({servico: m.servico||'', local: m.local||'', comp: String(m.comp ?? ''), alt: String(m.alt ?? ''), qtd: String(m.qtd ?? '1')}))};
   }
   diarioFieldIds().forEach(id => {
     let el = $(id);
@@ -927,6 +1011,8 @@ function loadDiarioRascunho(){
   });
   let marcados = (r && r.equipe) || [];
   document.querySelectorAll('#d-employee-checks input').forEach(x => x.checked = marcados.includes(x.value));
+  diarioMedicoes = ((r && r.medicoes) || []).map(m => Object.assign({}, m));
+  renderDiarioMedicoes();
 }
 
 $('d-data').onchange = () => { if($('d-data').value > todayISO()) $('d-data').value = todayISO(); loadDiarioRascunho(); };
@@ -998,6 +1084,17 @@ $('btn-submit-diario').onclick = async () => {
   if(!date){ showDiarioMsg('err', 'Informe a data.'); return; }
   if(!obra){ showDiarioMsg('err', 'Escolha a obra.'); return; }
   if(!atividades && $('d-condicao').value !== 'Paralisado'){ showDiarioMsg('err', 'Escreva (ou fale) as atividades executadas hoje.'); return; }
+  let medicoes = [];
+  for(let m of diarioMedicoes){
+    let cap = t => t ? t.charAt(0).toUpperCase() + t.slice(1) : t;
+    let servico = cap(String(m.servico||'').trim()), local = cap(String(m.local||'').trim());
+    let vazio = !servico && !String(m.comp||'').trim() && !String(m.alt||'').trim();
+    if(vazio) continue;
+    if(!servico){ showDiarioMsg('err', 'Informe o serviço de cada medida (ex.: Chapisco).'); return; }
+    let area = medArea(m);
+    if(!(area > 0)){ showDiarioMsg('err', 'Confira as medidas de ' + servico + ': comprimento e altura precisam ser maiores que zero.'); return; }
+    medicoes.push({servico, local, comp: medNum(m.comp), alt: medNum(m.alt), qtd: String(m.qtd ?? '').trim() === '' ? 1 : medNum(m.qtd), area});
+  }
   let payload = {
     encarregadoId: session.encarregadoId,
     encarregadoNome: session.nome,
@@ -1010,6 +1107,7 @@ $('btn-submit-diario').onclick = async () => {
     atividades,
     ocorrencias: $('d-ocorrencias').value.trim(),
     materiais: $('d-materiais').value.trim(),
+    medicoes,
     fotos: diarioFotos.map(f => ({base64: f.base64, mimeType: 'image/jpeg'})),
     lat: geo ? geo.lat : '',
     lng: geo ? geo.lng : ''
@@ -1051,11 +1149,11 @@ async function loadDiarioHist(){
     diarioHistCache = res.diarios || [];
     if(obra === $('d-obra').value){
       let all = {}; try{ all = JSON.parse(localStorage.getItem(K_DIARIO_RASCUNHO) || '{}'); }catch(e){}
-      if(!all[diarioKey()]) loadDiarioRascunho();
+      if(!all[diarioKey()]) loadDiarioRascunho(); else renderMedicoesResumo();
     }
     let list = diarioHistCache.slice(0, 10);
     $('diario-hist').innerHTML = list.length ? list.map(d =>
-      '<div class="hist-item"><strong>'+esc(d.date.split('-').reverse().join('/'))+'</strong> — '+esc(d.condicao||'')+' · '+esc(d.qtdEquipe)+' na equipe · '+esc(d.fotos.length)+' foto(s)<br><span class="muted">'+esc(String(d.atividades||'').slice(0,140))+'</span></div>'
+      '<div class="hist-item"><strong>'+esc(d.date.split('-').reverse().join('/'))+'</strong> — '+esc(d.condicao||'')+' · '+esc(d.qtdEquipe)+' na equipe · '+esc(d.fotos.length)+' foto(s)'+((d.medicoes||[]).length ? ' · '+esc(fmtM2((d.medicoes||[]).reduce((a,m) => a + (Number(m.area)||0), 0)))+' medidos' : '')+'<br><span class="muted">'+esc(String(d.atividades||'').slice(0,140))+'</span></div>'
     ).join('') : '<p class="muted">Nenhum diário enviado ainda para esta obra.</p>';
   }catch(err){
     $('diario-hist').innerHTML = '<p class="muted">Erro de conexão: '+esc(err.message)+'</p>';
@@ -1194,6 +1292,7 @@ $('mic-funcionario').onclick = () => micButtonAction($('mic-funcionario'), async
 $('btn-speak-diario').onclick = () => {
   speakText('Confira a data e escolha a obra. Escolha como estava o tempo de manhã e de tarde. Marque quem trabalhou na obra hoje. '
     + 'Depois toque no microfone ao lado de Atividades executadas e fale o que foi feito hoje. Se aconteceu algum problema, fale no microfone de Ocorrências. '
+    + 'Se quiser medir o serviço, toque em Adicionar medida, escreva o serviço, como chapisco, e as medidas em metros. O aplicativo soma os metros quadrados. '
     + 'Tire as fotos do serviço e toque em Enviar diário.');
 };
 $('mic-d-obra').onclick = () => micButtonAction($('mic-d-obra'), async transcript => {
