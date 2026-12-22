@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ponto-encarregado-v6';
+const CACHE_NAME = 'ponto-encarregado-v7';
 const APP_SHELL = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
